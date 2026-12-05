@@ -12,78 +12,165 @@
   <div class="diag diag-b" aria-hidden="true"></div>
 
   <main class="screen">
-    <header class="hero">
-      <h1>Router Cloud</h1>
-      <p class="status"><span class="dot" id="statusDot"></span><span id="statusText">Status: Disconnected</span></p>
-      <p class="subtitle">Connect your cloud accounts</p>
-    </header>
+    <!-- ============ BERANDA ============ -->
+    <section class="tab active" id="tab-home">
+      <header class="hero">
+        <h1>Router Cloud</h1>
+        <p class="status"><span class="dot" id="statusDot"></span><span id="statusText">Status: Disconnected</span></p>
+        <p class="subtitle">Connect your cloud accounts</p>
+      </header>
 
-    <section class="services">
-      <button class="service-btn" type="button" data-service="Google Drive">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l4 7-4 7H8L4 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3l4 7-4 7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-        <span>Google Drive</span>
-      </button>
-      <button class="service-btn" type="button" data-service="Dropbox">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5-8 4.5L4 7.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 12l8 4.5L20 12M4 16.5L12 21l8-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-        <span>Dropbox</span>
-      </button>
-      <button class="service-btn" type="button" data-service="MediaFire">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3-2 5-2 8a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2C15 6 14 4 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <span>MediaFire</span>
-      </button>
-      <button class="service-btn" type="button" data-service="Telegram">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10.5l6 2.5M21 3l-7 18-5-7.5M21 3L9 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Telegram</span>
-      </button>
+      <div class="err-card" id="errCard" hidden>
+        <p class="err-title">Login gagal</p>
+        <p class="err-text" id="errText"></p>
+        <button id="errClose" type="button">Tutup</button>
+      </div>
+
+      <div class="info-card" id="tgCard">
+        <button class="info-x" id="tgCardClose" type="button" aria-label="Tutup">&times;</button>
+        <div class="info-body">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.5 19h5M10.5 21.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <div>
+            <p class="info-title">Ruang tambahan dengan Telegram</p>
+            <p class="info-text">Tambahkan akun Telegram Anda untuk menyimpan file di kanal pribadi yang hanya dapat Anda lihat, tanpa batas ukuran total.</p>
+          </div>
+        </div>
+        <button class="info-btn" id="tgCardAdd" type="button">Tambah Telegram</button>
+      </div>
+
+      <section class="services">
+        <button class="service-btn" type="button" data-service="Google Drive">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l4 7-4 7H8L4 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3l4 7-4 7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+          <span class="svc-name">Google Drive</span>
+          <span class="svc-state">Belum terhubung</span>
+        </button>
+        <button class="service-btn" type="button" data-service="Dropbox">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5-8 4.5L4 7.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 12l8 4.5L20 12M4 16.5L12 21l8-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span class="svc-name">Dropbox</span>
+          <span class="svc-state">Belum terhubung</span>
+        </button>
+        <button class="service-btn" type="button" data-service="MediaFire">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3-2 5-2 8a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2C15 6 14 4 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span class="svc-name">MediaFire</span>
+          <span class="svc-state">Belum terhubung</span>
+        </button>
+        <button class="service-btn" type="button" data-service="Telegram">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10.5l6 2.5M21 3l-7 18-5-7.5M21 3L9 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="svc-name">Telegram</span>
+          <span class="svc-state">Belum terhubung</span>
+        </button>
+      </section>
+
+      <p class="hint" id="hintText">Ketuk salah satu layanan untuk menghubungkan.</p>
     </section>
 
-    <p class="hint" id="hintText">Ketuk salah satu layanan untuk menghubungkan.</p>
-
-    <section class="fm" id="fmBox">
-      <h2>File Manager</h2>
-      <div class="fm-tabs">
-        <button class="fm-tab" type="button" data-service="Google Drive">Drive</button>
-        <button class="fm-tab" type="button" data-service="Dropbox">Dropbox</button>
-        <button class="fm-tab" type="button" data-service="MediaFire">MediaFire</button>
-        <button class="fm-tab" type="button" data-service="Telegram">Telegram</button>
-      </div>
-      <p class="fm-note" id="fmNote">Pilih layanan yang terhubung untuk melihat file.</p>
-      <div class="fm-crumb" id="fmCrumb"></div>
-      <div class="fm-actions">
-        <button id="fmUpload" type="button">Upload File</button>
-        <button id="fmNewFolderBtn" type="button">Buat Folder</button>
-      </div>
-      <div class="fm-newfolder" id="fmNewFolderBox" hidden>
-        <input id="fmFolderName" type="text" placeholder="Nama folder baru" autocomplete="off">
-        <button id="fmCreateFolder" type="button">Buat</button>
-      </div>
-      <ul class="fm-list" id="fmList"></ul>
-      <p class="fm-empty" id="fmEmpty" hidden>Belum ada file di sini.</p>
+    <!-- ============ BERKAS ============ -->
+    <section class="tab" id="tab-files">
+      <header class="tab-head"><h1>Berkas</h1></header>
+      <section class="fm" id="fmBox">
+        <div class="fm-tabs">
+          <button class="fm-tab" type="button" data-service="Google Drive">Drive</button>
+          <button class="fm-tab" type="button" data-service="Dropbox">Dropbox</button>
+          <button class="fm-tab" type="button" data-service="MediaFire">MediaFire</button>
+          <button class="fm-tab" type="button" data-service="Telegram">Telegram</button>
+        </div>
+        <p class="fm-note" id="fmNote">Pilih layanan yang terhubung untuk melihat file.</p>
+        <div class="fm-crumb" id="fmCrumb"></div>
+        <div class="fm-actions">
+          <button id="fmUpload" type="button">Upload File</button>
+          <button id="fmNewFolderBtn" type="button">Buat Folder</button>
+        </div>
+        <div class="fm-newfolder" id="fmNewFolderBox" hidden>
+          <input id="fmFolderName" type="text" placeholder="Nama folder baru" autocomplete="off">
+          <button id="fmCreateFolder" type="button">Buat</button>
+        </div>
+        <ul class="fm-list" id="fmList"></ul>
+        <p class="fm-empty" id="fmEmpty" hidden>Belum ada file di sini.</p>
+      </section>
     </section>
 
-    <details class="settings" id="settingsBox">
-      <summary>Pengaturan login (Client ID / Token)</summary>
-      <label>Google Client ID
-        <input id="cfg-google" type="text" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
-      </label>
-      <label>Dropbox App Key
-        <input id="cfg-dropbox" type="text" placeholder="App key Dropbox" autocomplete="off">
-      </label>
-      <label>MediaFire App ID
-        <input id="cfg-mf-id" type="text" placeholder="App ID MediaFire" autocomplete="off">
-      </label>
-      <label>MediaFire API Key
-        <input id="cfg-mf-key" type="password" placeholder="API Key MediaFire" autocomplete="off">
-      </label>
-      <label>Telegram Bot Token
-        <input id="cfg-tg" type="password" placeholder="Token dari @BotFather" autocomplete="off">
-      </label>
-      <button id="saveConfig" type="button">Simpan Pengaturan</button>
-      <p class="note">Disimpan terenkripsi di HP. Jangan kirim bot token atau secret ke chat maupun ke repo.</p>
-    </details>
+    <!-- ============ CADANGAN ============ -->
+    <section class="tab" id="tab-backup">
+      <header class="tab-head"><h1>Cadangan</h1></header>
+      <p class="note">Riwayat pindah dan salin file antar cloud. Ini hanya catatan operasi — bukan backup otomatis.</p>
+      <div class="bk-actions">
+        <button id="backupClear" type="button">Hapus Riwayat</button>
+      </div>
+      <ul class="bk-list" id="backupList"></ul>
+      <p class="fm-empty" id="backupEmpty" hidden>Belum ada transfer.</p>
+    </section>
 
-    <footer class="foot">WebView v1.3 &middot; File Manager</footer>
+    <!-- ============ AKUN ============ -->
+    <section class="tab" id="tab-accounts">
+      <header class="tab-head"><h1>Akun</h1></header>
+      <div id="acctList"></div>
+    </section>
+
+    <!-- ============ LAINNYA ============ -->
+    <section class="tab" id="tab-more">
+      <header class="tab-head"><h1>Lainnya</h1></header>
+      <details class="settings" id="settingsBox" open>
+        <summary>Pengaturan login (Client ID / Token)</summary>
+        <label>Google Client ID
+          <input id="cfg-google" type="text" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
+        </label>
+        <label>Dropbox App Key
+          <input id="cfg-dropbox" type="text" placeholder="App key Dropbox" autocomplete="off">
+        </label>
+        <label>MediaFire App ID
+          <input id="cfg-mf-id" type="text" placeholder="App ID MediaFire" autocomplete="off">
+        </label>
+        <label>MediaFire API Key
+          <input id="cfg-mf-key" type="password" placeholder="API Key MediaFire" autocomplete="off">
+        </label>
+        <label>MediaFire Email
+          <input id="cfg-mf-email" type="text" placeholder="Email akun MediaFire" autocomplete="off">
+        </label>
+        <label>MediaFire Password
+          <input id="cfg-mf-pass" type="password" placeholder="Password akun MediaFire" autocomplete="off">
+        </label>
+        <label>Telegram Bot Token
+          <input id="cfg-tg" type="password" placeholder="Token dari @BotFather" autocomplete="off">
+        </label>
+        <button id="saveConfig" type="button">Simpan Pengaturan</button>
+        <p class="note">Disimpan terenkripsi di HP. Jangan kirim bot token atau secret ke chat maupun ke repo.</p>
+        <p class="note">MediaFire login sekarang lewat API resmi (email + password hanya dikirim ke mediafire.com). App ID + API Key didapat di mediafire.com/developers/apps/ setelah login.</p>
+      </details>
+
+      <div class="about">
+        <p><b>Router Cloud v1.4</b></p>
+        <p>Hubungkan Google Drive, Dropbox, MediaFire, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
+        <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
+      </div>
+
+      <footer class="foot">WebView v1.4 &middot; UI baru + MediaFire API</footer>
+    </section>
   </main>
+
+  <button class="fab" id="fabAdd" type="button" hidden>+ Tambah akun</button>
+
+  <nav class="bottomnav" aria-label="Navigasi utama">
+    <button class="nav-btn active" type="button" data-tab="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Beranda</span>
+    </button>
+    <button class="nav-btn" type="button" data-tab="files">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>Berkas</span>
+    </button>
+    <button class="nav-btn" type="button" data-tab="backup">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Cadangan</span>
+    </button>
+    <button class="nav-btn" type="button" data-tab="accounts">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 1 1 .6-7.96A5.5 5.5 0 0 1 18.3 12 3.5 3.5 0 0 1 17.5 18z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>Akun</span>
+    </button>
+    <button class="nav-btn" type="button" data-tab="more">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></svg>
+      <span>Lainnya</span>
+    </button>
+  </nav>
 
   <div class="sheet" id="fileSheet" hidden>
     <p class="sheet-title" id="sheetName"></p>
@@ -98,6 +185,12 @@
     <p class="sheet-title" id="destTitle">Pindah ke layanan:</p>
     <div id="destList"></div>
     <button type="button" id="destCancel" class="ghost">Batal</button>
+  </div>
+
+  <div class="sheet" id="addSheet" hidden>
+    <p class="sheet-title">Tambah akun</p>
+    <div id="addList"></div>
+    <button type="button" id="addCancel" class="ghost">Batal</button>
   </div>
 
   <div class="toast" id="toast" role="status"></div>

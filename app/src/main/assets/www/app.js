@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  var SERVICES = ["Google Drive", "Dropbox", "MediaFire", "Telegram"];
+
   var statusText = document.getElementById("statusText");
   var statusDot = document.getElementById("statusDot");
   var toastEl = document.getElementById("toast");
@@ -21,61 +23,111 @@
     statusDot.classList.toggle("busy", false);
     statusDot.style.background = connected ? "#3ddc84" : "#ff5252";
     try { fmRefreshTabs(); } catch (e) { /* abaikan */ }
+    try { refreshHomeServices(); } catch (e) { /* abaikan */ }
   }
   // Dipanggil dari Kotlin (hasil login / status tersimpan).
   window.setStatus = function (text, connected) { setStatus(text, connected); };
 
+  // --- Kartu error login (pesan asli server) ---
+  var errCardEl = document.getElementById("errCard");
+  var errTextEl = document.getElementById("errText");
+  window.showAuthError = function (msg) {
+    errTextEl.textContent = msg;
+    errCardEl.hidden = false;
+  };
+  window.clearAuthError = function () { errCardEl.hidden = true; };
+  document.getElementById("errClose").addEventListener("click", function () {
+    errCardEl.hidden = true;
+  });
+
+  // --- Kartu info Telegram (bisa di-dismiss, diingat) ---
+  var tgCardEl = document.getElementById("tgCard");
+  try {
+    if (window.localStorage && localStorage.getItem("rc_tg_card") === "1") {
+      tgCardEl.hidden = true;
+    }
+  } catch (e) { /* abaikan */ }
+  document.getElementById("tgCardClose").addEventListener("click", function () {
+    tgCardEl.hidden = true;
+    try { if (window.localStorage) localStorage.setItem("rc_tg_card", "1"); } catch (e) { /* abaikan */ }
+  });
+
   var NEED_LABEL = {
     "Google Drive": "Client ID Google",
     "Dropbox": "App Key Dropbox",
-    "MediaFire": "App ID + API Key MediaFire",
+    "MediaFire": "App ID + API Key + Email + Password MediaFire",
     "Telegram": "Bot Token Telegram"
-  };
-  var CONFIG_KEY = {
-    "Google Drive": "google_client_id",
-    "Dropbox": "dropbox_client_id",
-    "MediaFire": "mediafire_api_id",
-    "Telegram": "telegram_bot_token"
   };
 
   function hasBridge() { return !!(window.Android && window.Android.connect); }
 
-  function loadConfig() {
+  function fmConnected() {
     try {
-      if (window.Android && window.Android.getConfig) {
-        config = JSON.parse(window.Android.getConfig()) || {};
+      if (window.Android && window.Android.connectedList) {
+        return JSON.parse(window.Android.connectedList() || "[]");
       }
-    } catch (e) { config = {}; }
-    var map = {
-      "cfg-google": "google_client_id",
-      "cfg-dropbox": "dropbox_client_id",
-      "cfg-mf-id": "mediafire_api_id",
-      "cfg-mf-key": "mediafire_api_key",
-      "cfg-tg": "telegram_bot_token"
-    };
-    Object.keys(map).forEach(function (id) {
-      var el = document.getElementById(id);
-      if (el && config[map[id]]) el.value = config[map[id]];
+    } catch (e) { /* abaikan */ }
+    return [];
+  }
+
+  function refreshHomeServices() {
+    var connected = fmConnected();
+    document.querySelectorAll(".service-btn").forEach(function (btn) {
+      var name = btn.getAttribute("data-service");
+      var on = connected.indexOf(name) >= 0;
+      btn.classList.toggle("on", on);
+      var st = btn.querySelector(".svc-state");
+      if (st) st.textContent = on ? "Terhubung" : "Belum terhubung";
     });
   }
 
-  var saveBtn = document.getElementById("saveConfig");
-  if (saveBtn) saveBtn.addEventListener("click", function () {
-    var data = {
-      google_client_id: document.getElementById("cfg-google").value.trim(),
-      dropbox_client_id: document.getElementById("cfg-dropbox").value.trim(),
-      mediafire_api_id: document.getElementById("cfg-mf-id").value.trim(),
-      mediafire_api_key: document.getElementById("cfg-mf-key").value.trim(),
-      telegram_bot_token: document.getElementById("cfg-tg").value.trim()
-    };
-    config = data;
-    try {
-      if (window.Android && window.Android.saveConfig) {
-        window.Android.saveConfig(JSON.stringify(data));
-      }
-    } catch (e) { /* abaikan */ }
-    showToast("Pengaturan disimpan.");
-  });
+  function openSettings() {
+    switchTab("more");
+    var box = document.getElementById("settingsBox");
+    box.open = true;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function missingConfig(name) {
+    if (name === "Google Drive") return !config.google_client_id;
+    if (name === "Dropbox") return !config.dropbox_client_id;
+    if (name === "MediaFire") {
+      return !config.mediafire_api_id || !config.mediafire_api_key ||
+        !config.mediafire_email || !config.mediafire_password;
+    }
+    if (name === "Telegram") return !config.telegram_bot_token;
+    return true;
+  }
+
+  /** Alur hubungkan yang sama dipakai tombol Beranda, kartu Akun, dan kartu Telegram. */
+  function tryConnect(name, btn) {
+    if (!hasBridge()) {
+      showToast("Buka di aplikasi Android untuk login " + name + ".");
+      return;
+    }
+    if (missingConfig(name)) {
+      showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan.");
+      openSettings();
+      return;
+    }
+    if (btn) btn.classList.add("connecting");
+    setStatus("Status: Menghubungkan ke " + name + "...", false);
+    if (hintEl) hintEl.textContent = name === "MediaFire" ? "Login MediaFire..." : "Login " + name + " dibuka di browser...";
+    var res = "";
+    try { res = window.Android.connect(name) || ""; } catch (e) { res = "error:" + e.message; }
+    if (btn) setTimeout(function () { btn.classList.remove("connecting"); }, 1500);
+    if (res === "need_config") {
+      setStatus("Status: Disconnected", false);
+      if (hintEl) hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
+      showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan.");
+      openSettings();
+    } else if (res.indexOf("error:") === 0) {
+      setStatus("Status: Disconnected", false);
+      if (hintEl) hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
+      showToast(res.slice(6));
+    }
+    // "ok": hasil login datang dari native lewat window.setStatus / showToast / showAuthError.
+  }
 
   document.querySelectorAll(".service-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -92,37 +144,317 @@
         }, 1400);
         return;
       }
-      var key = CONFIG_KEY[name];
-      var needMediaFireKey = name === "MediaFire" && !config.mediafire_api_key;
-      if ((key && !config[key]) || needMediaFireKey) {
-        showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan (bawah).");
-        document.getElementById("settingsBox").open = true;
-        document.getElementById("settingsBox").scrollIntoView({ behavior: "smooth", block: "center" });
-        return;
-      }
-      btn.classList.add("connecting");
-      setStatus("Status: Menghubungkan ke " + name + "...", false);
-      hintEl.textContent = "Login " + name + " dibuka di browser...";
-      var res = "";
-      try { res = window.Android.connect(name) || ""; } catch (e) { res = "error:" + e.message; }
-      setTimeout(function () { btn.classList.remove("connecting"); }, 1500);
-      if (res === "need_config") {
-        setStatus("Status: Disconnected", false);
-        hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
-        showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan (bawah).");
-        document.getElementById("settingsBox").open = true;
-      } else if (res.indexOf("error:") === 0) {
-        setStatus("Status: Disconnected", false);
-        hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
-        showToast(res.slice(6));
-      }
-      // "ok": hasil login datang dari native lewat window.setStatus / showToast.
+      tryConnect(name, btn);
     });
+  });
+
+  document.getElementById("tgCardAdd").addEventListener("click", function () {
+    tryConnect("Telegram", null);
+  });
+
+  // --- Tab + bottom nav ---
+  var fabEl = document.getElementById("fabAdd");
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach(function (t) {
+      t.classList.toggle("active", t.id === "tab-" + name);
+    });
+    document.querySelectorAll(".nav-btn").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-tab") === name);
+    });
+    fabEl.hidden = (name !== "accounts");
+    window.scrollTo(0, 0);
+    if (name === "accounts") loadAccounts();
+    else if (name === "backup") loadBackup();
+    else if (name === "files") fmRefreshTabs();
+    else if (name === "home") refreshHomeServices();
+  }
+  window.switchTab = switchTab;
+  document.querySelectorAll(".nav-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchTab(btn.getAttribute("data-tab"));
+    });
+  });
+
+  // --- Pengaturan ---
+  function loadConfig() {
+    try {
+      if (window.Android && window.Android.getConfig) {
+        config = JSON.parse(window.Android.getConfig()) || {};
+      }
+    } catch (e) { config = {}; }
+    var map = {
+      "cfg-google": "google_client_id",
+      "cfg-dropbox": "dropbox_client_id",
+      "cfg-mf-id": "mediafire_api_id",
+      "cfg-mf-key": "mediafire_api_key",
+      "cfg-mf-email": "mediafire_email",
+      "cfg-mf-pass": "mediafire_password",
+      "cfg-tg": "telegram_bot_token"
+    };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && config[map[id]]) el.value = config[map[id]];
+    });
+  }
+
+  var saveBtn = document.getElementById("saveConfig");
+  if (saveBtn) saveBtn.addEventListener("click", function () {
+    var data = {
+      google_client_id: document.getElementById("cfg-google").value.trim(),
+      dropbox_client_id: document.getElementById("cfg-dropbox").value.trim(),
+      mediafire_api_id: document.getElementById("cfg-mf-id").value.trim(),
+      mediafire_api_key: document.getElementById("cfg-mf-key").value.trim(),
+      mediafire_email: document.getElementById("cfg-mf-email").value.trim(),
+      mediafire_password: document.getElementById("cfg-mf-pass").value.trim(),
+      telegram_bot_token: document.getElementById("cfg-tg").value.trim()
+    };
+    config = data;
+    try {
+      if (window.Android && window.Android.saveConfig) {
+        window.Android.saveConfig(JSON.stringify(data));
+      }
+    } catch (e) { /* abaikan */ }
+    showToast("Pengaturan disimpan.");
   });
 
   loadConfig();
 
-  // --- File Manager v1.3 ---
+  // --- Util format ---
+  function fmtSize(n) {
+    if (!n) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+    return (n / 1073741824).toFixed(2) + " GB";
+  }
+
+  // Format Indonesia: koma desimal ("2,1 KB dari 2,1 GB terpakai").
+  function fmtSizeID(n) {
+    if (n === null || n === undefined || n < 0) return "";
+    if (n < 1024) return n + " B";
+    var v, u;
+    if (n < 1048576) { v = n / 1024; u = " KB"; }
+    else if (n < 1073741824) { v = n / 1048576; u = " MB"; }
+    else { v = n / 1073741824; u = " GB"; }
+    var s = v >= 100 ? String(Math.round(v)) : v.toFixed(1);
+    return s.replace(".", ",") + u;
+  }
+
+  function fmtDate(s) {
+    if (!s) return "";
+    var d = new Date(typeof s === "number" ? s : s);
+    if (isNaN(d.getTime())) return "";
+    return d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+
+  var MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  function fmtDateTime(ts) {
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return "";
+    var hh = ("0" + d.getHours()).slice(-2);
+    var mm = ("0" + d.getMinutes()).slice(-2);
+    return d.getDate() + " " + MONTHS_ID[d.getMonth()] + " " + d.getFullYear() + ", " + hh + ":" + mm;
+  }
+
+  function fmB64ToJson(b64) {
+    try {
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+    } catch (e) {
+      return { ok: false, error: "Respons tidak dikenal." };
+    }
+  }
+
+  // --- Tab Akun v1.4 ---
+  var ICONS = {
+    "Google Drive": '<svg viewBox="0 0 24 24"><path d="M8 3h8l4 7-4 7H8L4 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3l4 7-4 7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+    "Dropbox": '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5-8 4.5L4 7.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 12l8 4.5L20 12M4 16.5L12 21l8-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+    "MediaFire": '<svg viewBox="0 0 24 24"><path d="M12 3c1 3-2 5-2 8a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2C15 6 14 4 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    "Telegram": '<svg viewBox="0 0 24 24"><path d="M21 3L3 10.5l6 2.5M21 3l-7 18-5-7.5M21 3L9 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  var acctData = {};
+
+  // Dipanggil dari Kotlin (hasil accountInfo).
+  window.onAccountInfo = function (b64) {
+    var res = fmB64ToJson(b64);
+    if (!res.ok) {
+      if (res.code === "relogin_google") {
+        showToast("Token Google lama (scope drive.file). Ketuk Google Drive untuk login ulang.");
+      } else {
+        showToast(res.error || "Gagal memuat info akun.");
+      }
+      return;
+    }
+    if (res.service) {
+      acctData[res.service] = res;
+      renderAccounts();
+    }
+  };
+
+  function loadAccounts() {
+    var connected = fmConnected();
+    SERVICES.forEach(function (s) {
+      if (connected.indexOf(s) >= 0) {
+        try { if (window.Android && window.Android.accountInfo) window.Android.accountInfo(s); } catch (e) { /* abaikan */ }
+      }
+    });
+    renderAccounts();
+  }
+
+  function renderAccounts() {
+    var list = document.getElementById("acctList");
+    list.innerHTML = "";
+    var connected = fmConnected();
+    SERVICES.forEach(function (s) {
+      var on = connected.indexOf(s) >= 0;
+      var d = acctData[s] || null;
+      var card = document.createElement("div");
+      card.className = "acct-card";
+      var av = document.createElement("div");
+      av.className = "acct-avatar";
+      av.innerHTML = ICONS[s] || "";
+      var mid = document.createElement("div");
+      mid.className = "acct-mid";
+      var nm = document.createElement("p");
+      nm.className = "acct-name";
+      nm.textContent = on ? (d && d.name ? d.name : s) : s;
+      var sub = document.createElement("p");
+      sub.className = "acct-sub";
+      sub.textContent = on ? (s + (d && d.email ? " · " + d.email : "")) : "Belum terhubung";
+      mid.appendChild(nm);
+      mid.appendChild(sub);
+      if (on) {
+        if (s === "Telegram") {
+          var note = document.createElement("p");
+          note.className = "acct-note";
+          note.textContent = "Penyimpanan bot Telegram";
+          mid.appendChild(note);
+        } else if (d && d.used >= 0 && d.total > 0) {
+          var pct = Math.min(100, Math.round(d.used / d.total * 100));
+          var bar = document.createElement("div");
+          bar.className = "quota-bar";
+          var fill = document.createElement("div");
+          fill.className = "quota-fill" + (pct < 50 ? " low" : "");
+          fill.style.width = pct + "%";
+          bar.appendChild(fill);
+          var qt = document.createElement("p");
+          qt.className = "quota-text";
+          qt.textContent = fmtSizeID(d.used) + " dari " + fmtSizeID(d.total) + " terpakai";
+          mid.appendChild(bar);
+          mid.appendChild(qt);
+        } else if (d && d.used >= 0) {
+          var qt2 = document.createElement("p");
+          qt2.className = "quota-text";
+          qt2.textContent = fmtSizeID(d.used) + " terpakai";
+          mid.appendChild(qt2);
+        } else if (d) {
+          var qt3 = document.createElement("p");
+          qt3.className = "acct-note";
+          qt3.textContent = "Kuota tidak tersedia";
+          mid.appendChild(qt3);
+        } else {
+          var qt4 = document.createElement("p");
+          qt4.className = "acct-note";
+          qt4.textContent = "Memuat info akun...";
+          mid.appendChild(qt4);
+        }
+        var off = document.createElement("button");
+        off.type = "button";
+        off.className = "acct-btn danger";
+        off.textContent = "Putuskan";
+        off.addEventListener("click", function () {
+          if (confirm("Putuskan " + s + "?")) {
+            delete acctData[s];
+            renderAccounts();
+            try { window.Android.disconnect(s); } catch (e) { /* abaikan */ }
+          }
+        });
+        mid.appendChild(off);
+      } else {
+        var on2 = document.createElement("button");
+        on2.type = "button";
+        on2.className = "acct-btn";
+        on2.textContent = "Hubungkan";
+        on2.addEventListener("click", function () { tryConnect(s, null); });
+        mid.appendChild(on2);
+      }
+      card.appendChild(av);
+      card.appendChild(mid);
+      list.appendChild(card);
+    });
+  }
+
+  // --- FAB + sheet Tambah akun ---
+  var addSheetEl = document.getElementById("addSheet");
+  fabEl.addEventListener("click", function () {
+    var list = document.getElementById("addList");
+    list.innerHTML = "";
+    var targets = SERVICES.filter(function (s) { return fmConnected().indexOf(s) < 0; });
+    if (!targets.length) {
+      var p = document.createElement("p");
+      p.className = "fm-note";
+      p.textContent = "Semua layanan sudah terhubung.";
+      list.appendChild(p);
+    }
+    targets.forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = t;
+      b.addEventListener("click", function () {
+        closeSheets();
+        tryConnect(t, null);
+      });
+      list.appendChild(b);
+    });
+    addSheetEl.hidden = false;
+  });
+  document.getElementById("addCancel").addEventListener("click", closeSheets);
+
+  // --- Tab Cadangan v1.4 (riwayat transfer) ---
+  function loadBackup() {
+    var arr = [];
+    try {
+      if (window.Android && window.Android.getTransferLog) {
+        arr = JSON.parse(window.Android.getTransferLog() || "[]");
+      }
+    } catch (e) { arr = []; }
+    var list = document.getElementById("backupList");
+    var empty = document.getElementById("backupEmpty");
+    list.innerHTML = "";
+    empty.hidden = arr.length > 0;
+    arr.forEach(function (it) {
+      var li = document.createElement("li");
+      li.className = "bk-row";
+      var dot = document.createElement("span");
+      dot.className = "bk-dot" + (it.ok ? "" : " fail");
+      var mid = document.createElement("div");
+      mid.className = "bk-mid";
+      var nm = document.createElement("p");
+      nm.className = "bk-name";
+      nm.textContent = it.file || "(file)";
+      var meta = document.createElement("p");
+      meta.className = "bk-meta";
+      var mode = it.mode === "move" ? "Pindah" : "Salin";
+      meta.textContent = mode + ": " + it.src + " → " + it.dst + " · " + fmtDateTime(it.ts) +
+        (it.ok ? "" : " · Gagal: " + (it.message || ""));
+      mid.appendChild(nm);
+      mid.appendChild(meta);
+      li.appendChild(dot);
+      li.appendChild(mid);
+      list.appendChild(li);
+    });
+  }
+
+  document.getElementById("backupClear").addEventListener("click", function () {
+    if (!confirm("Hapus seluruh riwayat transfer?")) return;
+    try { if (window.Android && window.Android.clearTransferLog) window.Android.clearTransferLog(); } catch (e) { /* abaikan */ }
+    loadBackup();
+    showToast("Riwayat dihapus.");
+  });
+
+  // --- File Manager v1.3 (kini di tab Berkas) ---
   var fmService = "";
   var fmFolder = "";       // id/path folder saat ini ("" = root)
   var fmStack = [];        // breadcrumb [{id, name}]
@@ -135,15 +467,6 @@
   var fmEmptyEl = document.getElementById("fmEmpty");
   var fileSheetEl = document.getElementById("fileSheet");
   var destSheetEl = document.getElementById("destSheet");
-
-  function fmConnected() {
-    try {
-      if (window.Android && window.Android.connectedList) {
-        return JSON.parse(window.Android.connectedList() || "[]");
-      }
-    } catch (e) { /* abaikan */ }
-    return [];
-  }
 
   function fmRefreshTabs() {
     var connected = fmConnected();
@@ -163,32 +486,6 @@
       "Telegram": "Telegram: hanya file yang di-upload dari aplikasi ini."
     };
     return notes[fmService] || "Pilih layanan yang terhubung untuk melihat file.";
-  }
-
-  function fmB64ToJson(b64) {
-    try {
-      var bin = atob(b64);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
-    } catch (e) {
-      return { ok: false, error: "Respons tidak dikenal." };
-    }
-  }
-
-  function fmtSize(n) {
-    if (!n) return "";
-    if (n < 1024) return n + " B";
-    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
-    if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
-    return (n / 1073741824).toFixed(2) + " GB";
-  }
-
-  function fmtDate(s) {
-    if (!s) return "";
-    var d = new Date(typeof s === "number" ? s : s);
-    if (isNaN(d.getTime())) return "";
-    return d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear();
   }
 
   // Dipanggil dari Kotlin (hasil listFiles).
@@ -323,6 +620,7 @@
   function closeSheets() {
     fileSheetEl.hidden = true;
     destSheetEl.hidden = true;
+    addSheetEl.hidden = true;
   }
 
   document.querySelectorAll(".fm-tab").forEach(function (btn) {
@@ -411,6 +709,7 @@
   document.getElementById("destCancel").addEventListener("click", closeSheets);
 
   fmRefreshTabs();
+  refreshHomeServices();
 
   // --- Animasi latar: grid bergerak + partikel melayang ---
   var canvas = document.getElementById("bg-canvas");

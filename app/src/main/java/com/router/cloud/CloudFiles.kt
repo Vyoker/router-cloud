@@ -40,10 +40,9 @@ import org.json.JSONObject
  *   terenkripsi). Buat folder & pindah di dalam Telegram tidak ada.
  * - Pindah/salin antar cloud = download ke cache lalu upload ke
  *   tujuan (root layanan tujuan). File dibatasi 50 MB.
- * - MediaFire memakai Core API 1.5 dengan session token dari
- *   MF.login (v1.2). Alur upload: check -> simple -> poll_upload.
- *   SELURUH MediaFire belum dites live — laporkan error persisnya
- *   bila gagal.
+ * - MediaFire memakai Core API 1.5 dengan session token v1 dari
+ *   user/get_session_token (v1.4 — MF.login dicabut). Token v1
+ *   berlaku 10 menit dan diperpanjang otomatis (mfToken()).
  * - Google Drive: scope penuh (v1.3). Token lama ber-scope
  *   drive.file akan ditolak server (HTTP 403) -> code
  *   "relogin_google" supaya UI menyuruh login ulang.
@@ -99,8 +98,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                         "Folder \"$name\" dibuat."
                     }
                     "MediaFire" -> {
-                        val token = store.accessToken("MediaFire")
-                            ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+                        val token = mfToken()
                         val params = "session_token=${enc(token)}" +
                             "&folder_key=${enc(parentId)}" +
                             "&foldername=${enc(name)}&response_format=json"
@@ -122,8 +120,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         Thread {
             try {
                 if (service == "MediaFire" && isFolder) {
-                    val token = store.accessToken("MediaFire")
-                        ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+                    val token = mfToken()
                     val res = postForm(
                         "$MF_API/1.5/folder/delete.php",
                         "session_token=${enc(token)}&folder_key=${enc(id)}&response_format=json"
@@ -213,7 +210,8 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     /**
      * Pindah/salin antar cloud: download sumber ke cache, upload ke
      * root layanan tujuan, lalu hapus sumber bila move=true.
-     * Hanya file (bukan folder).
+     * Hanya file (bukan folder). Setiap percobaan dicatat ke log
+     * transfer (tab Cadangan) — sukses maupun gagal.
      */
     fun transferFile(
         srcService: String,
@@ -229,14 +227,148 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 downloadToFile(srcService, srcId, cache)
                 uploadFileToService(dstService, "", cache, srcName)
                 if (move) deleteSource(srcService, srcId)
-                ui { cb(okJson(if (move) "Dipindah ke $dstService." else "Disalin ke $dstService.")) }
+                val msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
+                logTransfer(srcName, srcService, dstService, move, true, msg)
+                ui { cb(okJson(msg)) }
             } catch (e: Exception) {
                 Log.e(TAG, "transferFile gagal: ${e.message}")
+                logTransfer(srcName, srcService, dstService, move, false, e.message ?: "Gagal.")
                 ui { cb(errJson(e, driveCode(srcService, e))) }
             } finally {
                 cache.delete()
             }
         }.start()
+    }
+
+    fun transferLogJson(): String = store.transferLogJson()
+
+    fun clearTransferLog() = store.clearTransferLog()
+
+    private fun logTransfer(
+        file: String,
+        src: String,
+        dst: String,
+        move: Boolean,
+        ok: Boolean,
+        message: String
+    ) {
+        try {
+            store.appendTransferLog(
+                JSONObject()
+                    .put("ts", System.currentTimeMillis())
+                    .put("file", file)
+                    .put("src", src)
+                    .put("dst", dst)
+                    .put("mode", if (move) "move" else "copy")
+                    .put("ok", ok)
+                    .put("message", message.take(200))
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "logTransfer gagal (diabaikan): ${e.message}")
+        }
+    }
+
+    /**
+     * Info akun + kuota untuk tab Akun.
+     * Hasil: {"ok":true,"service","name","email","used":byte|-1,"total":byte|-1}
+     * used/total -1 = tidak diketahui (jangan dipalsukan di UI).
+     */
+    fun accountInfo(service: String, cb: (String) -> Unit) {
+        Thread {
+            try {
+                val json = when (service) {
+                    "Google Drive" -> {
+                        val token = validTokenBlocking("Google Drive")
+                            ?: throw Exception("Token Google Drive habis, login ulang.")
+                        val res = get(OAuthConfig.GOOGLE_ABOUT_URL, token)
+                        val obj = JSONObject(res)
+                        val user = obj.optJSONObject("user")
+                        val quota = obj.optJSONObject("storageQuota")
+                        JSONObject().put("ok", true).put("service", service)
+                            .put("name", user?.optString("displayName", "") ?: "")
+                            .put("email", user?.optString("emailAddress", "") ?: "")
+                            .put("used", quota?.optLong("usage", -1) ?: -1)
+                            .put("total", quota?.optLong("limit", -1) ?: -1).toString()
+                    }
+                    "Dropbox" -> {
+                        val token = validTokenBlocking("Dropbox")
+                            ?: throw Exception("Token Dropbox habis, login ulang.")
+                        val me = JSONObject(postJson(OAuthConfig.DROPBOX_VERIFY_URL, token, "{}"))
+                        val space = JSONObject(postJson(OAuthConfig.DROPBOX_SPACE_URL, token, "{}"))
+                        val alloc = space.optJSONObject("allocation")
+                        JSONObject().put("ok", true).put("service", service)
+                            .put("name", me.optJSONObject("name")?.optString("display_name", "") ?: "")
+                            .put("email", me.optString("email", ""))
+                            .put("used", space.optLong("used", -1))
+                            .put("total", alloc?.optLong("allocated", -1) ?: -1).toString()
+                    }
+                    "MediaFire" -> {
+                        val token = mfToken()
+                        val info = JSONObject(
+                            get(
+                                "${OAuthConfig.MF_GET_INFO_URL}?session_token=${enc(token)}&response_format=json",
+                                null
+                            )
+                        )
+                        val u = info.optJSONObject("response")?.optJSONObject("user_info")
+                        val set = JSONObject(
+                            get(
+                                "${OAuthConfig.MF_GET_SETTINGS_URL}?session_token=${enc(token)}&response_format=json",
+                                null
+                            )
+                        )
+                        val settings = set.optJSONObject("response")
+                        JSONObject().put("ok", true).put("service", service)
+                            .put("name", u?.optString("display_name", "") ?: "")
+                            .put("email", u?.optString("email", "") ?: "")
+                            .put("used", settings?.optString("used_storage_size", "")?.toLongOrNull() ?: -1)
+                            .put("total", settings?.optString("storage_limit", "")?.toLongOrNull() ?: -1).toString()
+                    }
+                    "Telegram" -> {
+                        val bot = store.getConfig("telegram_bot_token")
+                        if (bot.isBlank()) throw Exception("Isi dulu Bot Token Telegram di Pengaturan.")
+                        val res = get("${OAuthConfig.TELEGRAM_API_BASE}$bot/getMe", null)
+                        val r = JSONObject(res).optJSONObject("result")
+                        JSONObject().put("ok", true).put("service", service)
+                            .put("name", r?.optString("username", "") ?: "")
+                            .put("email", "")
+                            .put("used", -1).put("total", -1).toString()
+                    }
+                    else -> throw Exception("Layanan tidak dikenal: $service")
+                }
+                ui { cb(json) }
+            } catch (e: Exception) {
+                Log.e(TAG, "accountInfo $service gagal: ${e.message}")
+                ui { cb(errJson(e, driveCode(service, e))) }
+            }
+        }.start()
+    }
+
+    /**
+     * Session token MediaFire v1 (berlaku 10 menit) — perpanjang
+     * otomatis via renew_session_token bila sudah berumur > 8 menit.
+     * Token lama dari MF.login (v1.2) tidak punya waktu simpan, jadi
+     * percobaan perpanjangnya gagal dan user diminta login ulang
+     * lewat alur API baru — itu yang diharapkan.
+     */
+    private fun mfToken(): String {
+        val token = store.accessToken("MediaFire")
+            ?: throw Exception("Token MediaFire tidak ada, login ulang MediaFire.")
+        val age = System.currentTimeMillis() - store.mfTokenTime()
+        if (age < 8 * 60 * 1000) return token
+        val res = postForm(
+            OAuthConfig.MF_RENEW_TOKEN_URL,
+            "session_token=${enc(token)}&response_format=json"
+        )
+        val resp = JSONObject(res).optJSONObject("response")
+            ?: throw Exception("Token MediaFire habis, login ulang MediaFire.")
+        if (resp.optString("result") != "Success") {
+            throw Exception("Token MediaFire habis, login ulang MediaFire.")
+        }
+        val fresh = resp.optString("session_token", token)
+        store.saveSessionToken("MediaFire", fresh)
+        store.setMfTokenTime(System.currentTimeMillis())
+        return fresh
     }
 
     // ---------- List ----------
@@ -305,8 +437,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     private fun listMediaFire(folderKey: String): String {
-        val token = store.accessToken("MediaFire")
-            ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+        val token = mfToken()
         val arr = JSONArray()
         for (contentType in listOf("folders", "files")) {
             val url = StringBuilder(
@@ -429,8 +560,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     private fun uploadMediaFire(file: File, fileName: String, folderKey: String) {
-        val token = store.accessToken("MediaFire")
-            ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+        val token = mfToken()
         // 1. upload/check -> uploadkey
         val checkParams = StringBuilder(
             "session_token=${enc(token)}&filename=${enc(fileName)}&response_format=json"
@@ -557,8 +687,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     private fun mediaFireDownloadLink(quickKey: String): String {
-        val token = store.accessToken("MediaFire")
-            ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+        val token = mfToken()
         val res = get(
             "$MF_API/1.5/file/get_links.php?session_token=${enc(token)}" +
                 "&quick_key=${enc(quickKey)}&link_type=download&response_format=json",
@@ -589,8 +718,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 postJson("$DBX_API/2/files/delete_v2", token, JSONObject().put("path", id).toString())
             }
             "MediaFire" -> {
-                val token = store.accessToken("MediaFire")
-                    ?: throw Exception("Token MediaFire tidak ada, login ulang.")
+                val token = mfToken()
                 val res = postForm(
                     "$MF_API/1.5/file/delete.php",
                     "session_token=${enc(token)}&quick_key=${enc(id)}&response_format=json"

@@ -38,6 +38,8 @@ class OAuthManager(private val activity: AppCompatActivity) {
                 "dropbox_client_id",
                 "mediafire_api_id",
                 "mediafire_api_key",
+                "mediafire_email",
+                "mediafire_password",
                 "telegram_bot_token"
             )
             for (k in keys) {
@@ -53,7 +55,9 @@ class OAuthManager(private val activity: AppCompatActivity) {
             "Google Drive" -> store.getConfig("google_client_id").isNotBlank()
             "Dropbox" -> store.getConfig("dropbox_client_id").isNotBlank()
             "MediaFire" -> store.getConfig("mediafire_api_id").isNotBlank() &&
-                store.getConfig("mediafire_api_key").isNotBlank()
+                store.getConfig("mediafire_api_key").isNotBlank() &&
+                store.getConfig("mediafire_email").isNotBlank() &&
+                store.getConfig("mediafire_password").isNotBlank()
             "Telegram" -> store.getConfig("telegram_bot_token").isNotBlank()
             else -> false
         }
@@ -63,7 +67,7 @@ class OAuthManager(private val activity: AppCompatActivity) {
         return when (service) {
             "Google Drive" -> "Client ID Google"
             "Dropbox" -> "App Key Dropbox"
-            "MediaFire" -> "App ID + API Key MediaFire"
+            "MediaFire" -> "App ID + API Key + Email + Password MediaFire"
             "Telegram" -> "Bot Token Telegram"
             else -> "pengaturan"
         }
@@ -147,7 +151,13 @@ class OAuthManager(private val activity: AppCompatActivity) {
         }
         val error = uri.getQueryParameter("error")
         if (error != null) {
-            onResult(false, "Login dibatalkan ($error).")
+            // Tampilkan pesan ASLI Google (error + error_description) apa
+            // adanya — jangan ditelan jadi toast generik — plus petunjuk
+            // singkat supaya Alfi tahu yang harus diperbaiki.
+            val desc = uri.getQueryParameter("error_description") ?: ""
+            val raw = "Login Google ditolak ($error)" +
+                if (desc.isNotBlank()) ": $desc" else ""
+            onResult(false, raw + googleErrorHint(error))
             return true
         }
         val code = uri.getQueryParameter("code")
@@ -327,6 +337,83 @@ class OAuthManager(private val activity: AppCompatActivity) {
         }
         store.saveSessionToken("MediaFire", token)
         verifyConnection("MediaFire", onResult)
+    }
+
+    /**
+     * Login MediaFire v1.4 — langsung via Core API 1.5
+     * user/get_session_token (tanpa MF.login / popup WebView).
+     * Signature: SHA1(email + password + app_id + api_key).
+     * Token v1 berlaku 10 menit — CloudFiles memperpanjang otomatis.
+     */
+    fun mediaFireLogin(onResult: (Boolean, String) -> Unit) {
+        val appId = store.getConfig("mediafire_api_id")
+        val apiKey = store.getConfig("mediafire_api_key")
+        val email = store.getConfig("mediafire_email")
+        val password = store.getConfig("mediafire_password")
+        if (appId.isBlank() || apiKey.isBlank() || email.isBlank() || password.isBlank()) {
+            ui { onResult(false, "Isi dulu App ID + API Key + Email + Password MediaFire di Pengaturan.") }
+            return
+        }
+        Thread {
+            try {
+                val sig = sha1Hex(email + password + appId + apiKey)
+                val body = postForm(
+                    OAuthConfig.MF_GET_SESSION_TOKEN_URL,
+                    mapOf(
+                        "application_id" to appId,
+                        "signature" to sig,
+                        "email" to email,
+                        "password" to password,
+                        "token_version" to "1",
+                        "response_format" to "json"
+                    )
+                )
+                val obj = JSONObject(body)
+                val resp = obj.optJSONObject("response")
+                    ?: throw Exception("Respons MediaFire tidak dikenal.")
+                if (resp.optString("result") != "Success") {
+                    throw Exception("MediaFire: " + resp.optString("message", resp.optString("result", "gagal")))
+                }
+                val token = resp.optString("session_token", "")
+                if (token.isBlank()) throw Exception("MediaFire tidak memberi session token.")
+                store.saveSessionToken("MediaFire", token)
+                store.setMfTokenTime(System.currentTimeMillis())
+                val info = getJson(
+                    OAuthConfig.MF_GET_INFO_URL +
+                        "?session_token=${URLEncoder.encode(token, "UTF-8")}&response_format=json",
+                    null
+                )
+                val ui = JSONObject(info).optJSONObject("response")?.optJSONObject("user_info")
+                val name = ui?.optString("display_name", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: listOfNotNull(
+                        ui?.optString("first_name", "")?.takeIf { it.isNotBlank() },
+                        ui?.optString("last_name", "")?.takeIf { it.isNotBlank() }
+                    ).joinToString(" ").takeIf { it.isNotBlank() }
+                    ?: ""
+                ui { onResult(true, "MediaFire terhubung" + if (name.isNotBlank()) " ($name)." else ".") }
+            } catch (e: Exception) {
+                Log.e(TAG, "mediaFireLogin gagal: ${e.message}")
+                ui { onResult(false, "Login MediaFire gagal: ${shortErr(e)}") }
+            }
+        }.start()
+    }
+
+    private fun sha1Hex(s: String): String {
+        val md = java.security.MessageDigest.getInstance("SHA-1")
+        val bytes = md.digest(s.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    /** Petunjuk singkat untuk error OAuth Google yang paling umum. */
+    private fun googleErrorHint(error: String): String {
+        return when (error) {
+            "access_denied" -> " — Pastikan akun Google-mu terdaftar sebagai Test user di OAuth consent screen (mode Testing)."
+            "redirect_uri_mismatch" -> " — Redirect URI tidak cocok. OAuth Client harus tipe Android, package com.router.cloud."
+            "invalid_client" -> " — Client ID salah, atau SHA-1 build ini tidak cocok dengan yang didaftarkan di Google Cloud Console (build debug vs keystore permanen)."
+            "unauthorized_client" -> " — Client ini tidak diizinkan. Periksa tipe OAuth Client (Android) di Google Cloud Console."
+            else -> ""
+        }
     }
 
     fun disconnect(service: String) {

@@ -1,18 +1,14 @@
 package com.router.cloud
 
 import android.annotation.SuppressLint
-import android.app.Dialog
 import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.os.Message
 import android.provider.OpenableColumns
 import android.util.Base64
-import android.view.ViewGroup
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -30,7 +26,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var oauthManager: OAuthManager
     private lateinit var cloudFiles: CloudFiles
     private lateinit var pickFileLauncher: ActivityResultLauncher<String>
-    private var popupDialog: Dialog? = null
     // Target upload yang dipilih di File Manager (diisi sebelum picker dibuka).
     private var pendingUploadService = ""
     private var pendingUploadFolder = ""
@@ -56,40 +51,6 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 if (url.contains("index.html")) restoreStatus()
-            }
-        }
-        webView.webChromeClient = object : WebChromeClient() {
-            // Popup (dipakai login MediaFire) dibuka di dialog WebView sendiri.
-            override fun onCreateWindow(
-                view: WebView,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message
-            ): Boolean {
-                val popup = WebView(view.context)
-                popup.settings.javaScriptEnabled = true
-                popup.settings.domStorageEnabled = true
-                popup.settings.setSupportMultipleWindows(true)
-                popup.webViewClient = WebViewClient()
-                popup.webChromeClient = object : WebChromeClient() {
-                    override fun onCloseWindow(window: WebView) {
-                        popupDialog?.dismiss()
-                        popupDialog = null
-                    }
-                }
-                val dialog = Dialog(view.context)
-                dialog.setContentView(
-                    popup,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-                dialog.show()
-                popupDialog = dialog
-                (resultMsg.obj as WebView.WebViewTransport).webView = popup
-                resultMsg.sendToTarget()
-                return true
             }
         }
         webView.addJavascriptInterface(Bridge(), "Android")
@@ -120,8 +81,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        popupDialog?.dismiss()
-        popupDialog = null
         super.onDestroy()
     }
 
@@ -136,7 +95,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyAuthResult(ok: Boolean, msg: String) {
-        if (ok) restoreStatus()
+        if (ok) {
+            restoreStatus()
+            js("window.clearAuthError()")
+        } else {
+            // Pesan error ASLI (mis. dari Google) tampil juga sebagai
+            // kartu di Beranda supaya bisa di-screenshot Alfi.
+            js("window.showAuthError('${escapeJs(msg)}')")
+        }
         js("window.showToast('${escapeJs(msg)}')")
         if (!ok) Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
@@ -249,8 +215,11 @@ class MainActivity : AppCompatActivity() {
                     "ok"
                 }
                 "MediaFire" -> {
+                    // v1.4: login langsung via Core API (tanpa popup MF.login).
                     runOnUiThread {
-                        webView.loadUrl("file:///android_asset/www/mediafire.html")
+                        oauthManager.mediaFireLogin { ok, msg ->
+                            applyAuthResult(ok, msg)
+                        }
                     }
                     "ok"
                 }
@@ -268,26 +237,6 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun getConfig(): String = oauthManager.configJson()
-
-        @JavascriptInterface
-        fun mediafireToken(token: String) {
-            runOnUiThread {
-                popupDialog?.dismiss()
-                popupDialog = null
-                oauthManager.onMediaFireToken(token) { ok, msg ->
-                    applyAuthResult(ok, msg)
-                }
-                webView.loadUrl("file:///android_asset/www/index.html")
-            }
-        }
-
-        @JavascriptInterface
-        fun mediafireError(message: String) {
-            runOnUiThread {
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                webView.loadUrl("file:///android_asset/www/index.html")
-            }
-        }
 
         @JavascriptInterface
         fun toast(message: String) {
@@ -366,6 +315,35 @@ class MainActivity : AppCompatActivity() {
             cloudFiles.transferFile(srcService, srcId, srcName, dstService, move) { json ->
                 js("window.onFilesOp('" + b64(json) + "')")
             }
+        }
+
+        // ---------- Tab Akun v1.4 ----------
+        // Info akun + kuota tiap layanan (nama, email, used/total byte).
+
+        @JavascriptInterface
+        fun accountInfo(service: String) {
+            cloudFiles.accountInfo(service) { json ->
+                js("window.onAccountInfo('" + b64(json) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun disconnect(service: String) {
+            oauthManager.disconnect(service)
+            runOnUiThread {
+                restoreStatus()
+                Toast.makeText(this@MainActivity, "$service diputuskan.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // ---------- Tab Cadangan v1.4 (riwayat transfer) ----------
+
+        @JavascriptInterface
+        fun getTransferLog(): String = cloudFiles.transferLogJson()
+
+        @JavascriptInterface
+        fun clearTransferLog() {
+            cloudFiles.clearTransferLog()
         }
     }
 }

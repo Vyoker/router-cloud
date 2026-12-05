@@ -41,13 +41,19 @@ body {
   min-height: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 56px 24px 24px;
+  padding: 20px 16px 96px;
   display: flex;
   flex-direction: column;
 }
 
+/* --- Tab --- */
+.tab { display: none; animation: fade-up .3s ease both; }
+.tab.active { display: block; }
+.tab-head { margin: 4px 2px 14px; }
+.tab-head h1 { font-size: 24px; font-weight: 800; letter-spacing: .3px; }
+
 .hero h1 {
-  font-size: 34px;
+  font-size: 30px;
   font-weight: 800;
   letter-spacing: .5px;
   background: linear-gradient(90deg, #00d2ff, #7df3ff 45%, #00d2ff);
@@ -61,8 +67,8 @@ body {
 @keyframes shimmer { from { background-position: 0% 0; } to { background-position: 200% 0; } }
 
 .status {
-  margin-top: 16px;
-  font-size: 15px;
+  margin-top: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -82,29 +88,80 @@ body {
   100% { box-shadow: 0 0 0 0 rgba(255, 82, 82, 0); }
 }
 
-.subtitle { margin-top: 14px; color: #b9c0d4; font-size: 13px; }
+.subtitle { margin-top: 10px; color: #b9c0d4; font-size: 13px; }
 
-.services { margin-top: 30px; display: flex; flex-direction: column; gap: 12px; }
+/* --- Kartu error login (pesan asli server, bisa di-screenshot) --- */
+.err-card {
+  margin-top: 14px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 82, 82, .55);
+  background: rgba(80, 16, 16, .55);
+}
+.err-title { color: #ff8a8a; font-size: 13px; font-weight: 800; letter-spacing: .5px; }
+.err-text { margin-top: 6px; color: #ffd9d9; font-size: 12.5px; line-height: 1.55; word-break: break-word; }
+.err-card button {
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .25);
+  background: transparent;
+  color: #ffd9d9;
+  font-size: 12px; font-weight: 700;
+  cursor: pointer;
+}
+
+/* --- Kartu info (bisa di-dismiss) --- */
+.info-card {
+  position: relative;
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(120, 150, 255, .35);
+  background: linear-gradient(160deg, #1d2f8f, #16205e);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+}
+.info-x {
+  position: absolute; top: 8px; right: 10px;
+  background: none; border: none;
+  color: #c6d2ff; font-size: 22px; line-height: 1;
+  cursor: pointer; padding: 4px;
+}
+.info-body { display: flex; gap: 12px; align-items: flex-start; }
+.info-body svg { width: 26px; height: 26px; color: #c6d2ff; flex: none; margin-top: 2px; }
+.info-title { font-size: 14.5px; font-weight: 800; }
+.info-text { margin-top: 6px; color: #c6d2ff; font-size: 12.5px; line-height: 1.55; }
+.info-btn {
+  display: block;
+  margin: 14px auto 0;
+  padding: 9px 18px;
+  border: none;
+  background: none;
+  color: #9db4ff;
+  font-size: 13.5px; font-weight: 800;
+  cursor: pointer;
+}
+
+/* --- Beranda: baris layanan compact --- */
+.services { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
 
 .service-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 12px;
   width: 100%;
-  padding: 19px 16px;
-  border-radius: 16px;
+  padding: 14px 15px;
+  border-radius: 15px;
   border: 1px solid rgba(0, 210, 255, .35);
   background: linear-gradient(180deg, #464646, #333333);
   color: #00d2ff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 2.5px;
-  text-transform: uppercase;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .45);
   animation: fade-up .55s ease both;
   transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+  text-align: left;
 }
 .service-btn:nth-child(1) { animation-delay: .05s; }
 .service-btn:nth-child(2) { animation-delay: .15s; }
@@ -112,6 +169,10 @@ body {
 .service-btn:nth-child(4) { animation-delay: .35s; }
 .service-btn svg { width: 22px; height: 22px; flex: none; }
 .service-btn:active { transform: scale(.97); box-shadow: 0 0 0 2px rgba(0, 210, 255, .5), 0 0 26px rgba(0, 210, 255, .35); }
+.service-btn .svc-name { flex: 1; }
+.service-btn .svc-state { font-size: 11.5px; font-weight: 600; color: #8f97ad; white-space: nowrap; }
+.service-btn.on { border-color: rgba(61, 220, 132, .6); }
+.service-btn.on .svc-state { color: #3ddc84; }
 .service-btn.connecting {
   border-color: #00d2ff;
   background: linear-gradient(110deg, #3d3d3d 30%, #1d5f73 50%, #3d3d3d 70%);
@@ -121,10 +182,10 @@ body {
 @keyframes sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
-.hint { margin-top: 22px; color: #8f97ad; font-size: 12.5px; text-align: center; }
+.hint { margin-top: 18px; color: #8f97ad; font-size: 12.5px; text-align: center; }
 
+/* --- Pengaturan --- */
 .settings {
-  margin-top: 20px;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid rgba(0, 210, 255, .25);
@@ -172,11 +233,143 @@ body {
 }
 #saveConfig:active { transform: scale(.98); }
 .note { margin-top: 12px; color: #8f97ad; font-size: 11.5px; line-height: 1.6; }
-.foot { margin-top: auto; padding-top: 28px; color: #6d7590; font-size: 11.5px; text-align: center; letter-spacing: .4px; }
+.about {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(10, 14, 32, .72);
+}
+.about p { color: #b9c0d4; font-size: 12.5px; line-height: 1.6; margin-top: 8px; }
+.about p:first-child { margin-top: 0; color: #fff; font-size: 13.5px; }
+.foot { margin-top: 20px; color: #6d7590; font-size: 11.5px; text-align: center; letter-spacing: .4px; }
 
+/* --- Kartu akun --- */
+#acctList { display: flex; flex-direction: column; gap: 12px; }
+.acct-card {
+  display: flex;
+  gap: 12px;
+  padding: 15px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(22, 22, 28, .92);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+  animation: fade-up .4s ease both;
+}
+.acct-avatar {
+  width: 46px; height: 46px; flex: none;
+  border-radius: 50%;
+  background: #10131f;
+  border: 1px solid rgba(0, 210, 255, .3);
+  display: flex; align-items: center; justify-content: center;
+  color: #00d2ff;
+}
+.acct-avatar svg { width: 26px; height: 26px; }
+.acct-mid { flex: 1; min-width: 0; }
+.acct-name { font-size: 15px; font-weight: 800; }
+.acct-sub { margin-top: 3px; font-size: 12.5px; color: #9aa1b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quota-bar {
+  margin-top: 11px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .14);
+  overflow: hidden;
+}
+.quota-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #7d8bff, #aab4ff);
+}
+.quota-fill.low { background: linear-gradient(90deg, #00d2ff, #7df3ff); }
+.quota-text { margin-top: 7px; font-size: 12px; color: #c9cede; }
+.acct-note { margin-top: 9px; font-size: 12px; color: #8f97ad; line-height: 1.5; }
+.acct-btn {
+  margin-top: 11px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(0, 210, 255, .12);
+  color: #00d2ff;
+  font-size: 12.5px; font-weight: 800;
+  cursor: pointer;
+}
+.acct-btn.danger { border-color: rgba(255, 82, 82, .45); background: rgba(255, 82, 82, .08); color: #ff7070; }
+.acct-btn:active { transform: scale(.97); }
+
+/* --- Cadangan (riwayat transfer) --- */
+.bk-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.bk-actions button {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: transparent;
+  color: #b9c0d4;
+  font-size: 12.5px; font-weight: 700;
+  cursor: pointer;
+}
+.bk-list { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bk-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .04);
+}
+.bk-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none; background: #3ddc84; }
+.bk-dot.fail { background: #ff5252; }
+.bk-mid { flex: 1; min-width: 0; }
+.bk-name { font-size: 13.5px; font-weight: 600; word-break: break-all; }
+.bk-meta { margin-top: 3px; font-size: 11.5px; color: #8f97ad; line-height: 1.5; }
+
+/* --- FAB Tambah akun --- */
+.fab {
+  position: fixed;
+  right: 18px; bottom: 82px;
+  z-index: 4;
+  padding: 13px 20px;
+  border-radius: 24px;
+  border: none;
+  background: #2f54eb;
+  color: #fff;
+  font-size: 14px; font-weight: 800;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .5);
+  cursor: pointer;
+}
+.fab:active { transform: scale(.96); }
+
+/* --- Bottom nav --- */
+.bottomnav {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 4;
+  display: flex;
+  background: rgba(12, 12, 18, .97);
+  border-top: 1px solid rgba(255, 255, 255, .09);
+  padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
+}
+.nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0 2px;
+  background: none; border: none;
+  color: #9aa1b5;
+  font-size: 11px; font-weight: 600;
+  cursor: pointer;
+}
+.nav-btn svg { width: 23px; height: 23px; }
+.nav-btn.active { color: #fff; }
+.nav-btn.active svg { color: #fff; }
+.nav-btn:active { transform: scale(.95); }
+
+/* --- Toast --- */
 .toast {
   position: fixed;
-  left: 50%; bottom: 28px;
+  left: 50%; bottom: 84px;
   transform: translate(-50%, 80px);
   z-index: 5;
   max-width: calc(100% - 48px);
@@ -197,22 +390,14 @@ body {
   * { animation: none !important; transition: none !important; }
 }
 
-/* --- File Manager v1.3 --- */
+/* --- File Manager v1.3 (kini di tab Berkas) --- */
 .fm {
-  margin-top: 22px;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid rgba(0, 210, 255, .25);
   background: rgba(10, 14, 32, .72);
 }
-.fm h2 {
-  color: #00d2ff;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: .8px;
-  text-transform: uppercase;
-}
-.fm-tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.fm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .fm-tab {
   flex: 1 1 auto;
   padding: 10px 6px;
@@ -324,4 +509,4 @@ body {
 }
 .sheet button.danger { border-color: rgba(255, 82, 82, .5); background: rgba(255, 82, 82, .1); color: #ff7070; }
 .sheet button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: #b9c0d4; }
-#destList { display: flex; flex-direction: column; gap: 8px; }
+#destList, #addList { display: flex; flex-direction: column; gap: 8px; }

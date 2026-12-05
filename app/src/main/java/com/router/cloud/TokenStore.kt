@@ -3,6 +3,8 @@ package com.router.cloud
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Token OAuth + konfigurasi (client ID, bot token) disimpan terenkripsi
@@ -75,6 +77,8 @@ class TokenStore(context: Context) {
             "dropbox_client_id",
             "mediafire_api_id",
             "mediafire_api_key",
+            "mediafire_email",
+            "mediafire_password",
             "telegram_bot_token"
         )
         val sb = StringBuilder("{")
@@ -86,5 +90,32 @@ class TokenStore(context: Context) {
         }
         sb.append("}")
         return sb.toString()
+    }
+
+    /** Kapan session token MediaFire v1 didapat (untuk perpanjangan otomatis). */
+    fun mfTokenTime(): Long = prefs.getLong("mediafire.token_time", 0)
+
+    fun setMfTokenTime(ms: Long) {
+        prefs.edit().putLong("mediafire.token_time", ms).apply()
+    }
+
+    /** Riwayat pindah/salin antar cloud (tab Cadangan) — maks 50 entri, terbaru dulu. */
+    fun appendTransferLog(entry: JSONObject) {
+        val raw = prefs.getString("transfer_log", "") ?: ""
+        val arr = try {
+            if (raw.isBlank()) JSONArray() else JSONArray(raw)
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        val next = JSONArray()
+        next.put(entry)
+        for (i in 0 until minOf(arr.length(), 49)) next.put(arr.get(i))
+        prefs.edit().putString("transfer_log", next.toString()).apply()
+    }
+
+    fun transferLogJson(): String = prefs.getString("transfer_log", "[]") ?: "[]"
+
+    fun clearTransferLog() {
+        prefs.edit().remove("transfer_log").apply()
     }
 }
