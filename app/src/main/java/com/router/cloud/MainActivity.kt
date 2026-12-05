@@ -35,7 +35,7 @@ class MainActivity : AppCompatActivity() {
 
         // Setup buttons click listeners
         for ((id, label) in buttons) {
-            val button: View = findViewById(id)
+            val button: Button = findViewById(id)
             button.setOnClickListener {
                 connectionManager.connectService(label, button, statusText)
             }
