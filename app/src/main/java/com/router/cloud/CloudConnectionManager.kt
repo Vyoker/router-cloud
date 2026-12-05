@@ -5,9 +5,9 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 
-class CloudConnectionManager(context: Context) {
+class CloudConnectionManager(private val context: Context) {
 
-    private val services = mutableMapOf(
+    val services = mutableMapOf(
         "Google Drive" to GoogleDriveService(),
         "Dropbox" to DropboxService(),
         "MediaFire" to MediaFireService(),
@@ -16,7 +16,7 @@ class CloudConnectionManager(context: Context) {
 
     fun connectService(name: String, button: Button, statusText: TextView) {
         val service = services[name] ?: run {
-            Toast.make(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -26,7 +26,7 @@ class CloudConnectionManager(context: Context) {
 
     fun disconnectService(name: String, statusText: TextView) {
         val service = services[name] ?: run {
-            Toast.make(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -34,7 +34,7 @@ class CloudConnectionManager(context: Context) {
         updateStatus(service, statusText)
     }
 
-    private fun updateStatus(service: CloudService, statusText: TextView) {
+    fun updateStatus(service: CloudService, statusText: TextView) {
         statusText.text = "Status: ${service.getStatus()}"
     }
 }
