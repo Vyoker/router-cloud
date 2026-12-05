@@ -8,4 +8,4 @@
         <item name="colorOnSecondary">#050511</item>
         <item name="android:statusBarColor">#0A0E20</item>
     </style>
-</STYLES>
+</resources>
