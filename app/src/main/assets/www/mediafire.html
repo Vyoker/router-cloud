@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Login MediaFire - Router Cloud</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0a0e20; color: #fff; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  h1 { color: #00d2ff; font-size: 26px; margin-bottom: 16px; }
+  p { color: #b9c0d4; font-size: 14px; line-height: 1.6; margin-bottom: 22px; }
+  button { width: 100%; padding: 17px; margin-bottom: 12px; border-radius: 14px; border: 1px solid rgba(0,210,255,.4); background: linear-gradient(180deg,#464646,#333); color: #00d2ff; font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: transparent; border-color: rgba(255,255,255,.25); color: #b9c0d4; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Login MediaFire</h1>
+  <p id="msg">Memuat SDK MediaFire...</p>
+  <button id="loginBtn" type="button" disabled>Login MediaFire</button>
+  <button id="backBtn" type="button" class="ghost">Kembali</button>
+</main>
+<script src="https://www.mediafire.com/auth/mediafire_login.js"></script>
+<script>
+(function () {
+  "use strict";
+  var msg = document.getElementById("msg");
+  var btn = document.getElementById("loginBtn");
+  document.getElementById("backBtn").onclick = function () { window.location.href = "index.html"; };
+  if (typeof MF === "undefined") {
+    msg.textContent = "SDK MediaFire tidak bisa dimuat. Periksa internet, lalu coba lagi.";
+    return;
+  }
+  var cfg = {};
+  try { cfg = JSON.parse(window.Android.getConfig()); } catch (e) { cfg = {}; }
+  if (!cfg.mediafire_api_id || !cfg.mediafire_api_key) {
+    msg.textContent = "Isi dulu App ID + API Key MediaFire di Pengaturan (halaman utama).";
+    return;
+  }
+  msg.textContent = "Siap. Ketuk tombol untuk login dengan akun MediaFire.";
+  btn.disabled = false;
+  btn.onclick = function () {
+    btn.disabled = true;
+    msg.textContent = "Membuka login MediaFire...";
+    try {
+      MF.login(
+        { apiKey: cfg.mediafire_api_key, apiID: cfg.mediafire_api_id },
+        function (sessionToken) {
+          if (sessionToken) window.Android.mediafireToken(sessionToken);
+          else window.Android.mediafireError("Login MediaFire gagal.");
+        }
+      );
+    } catch (e) {
+      window.Android.mediafireError("Login MediaFire gagal: " + e.message);
+    }
+  };
+})();
+</script>
+</body>
+</html>

@@ -38,7 +38,29 @@
     </section>
 
     <p class="hint" id="hintText">Ketuk salah satu layanan untuk menghubungkan.</p>
-    <footer class="foot">WebView v1.1 &middot; OAuth menyusul</footer>
+
+    <details class="settings" id="settingsBox">
+      <summary>Pengaturan login (Client ID / Token)</summary>
+      <label>Google Client ID
+        <input id="cfg-google" type="text" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
+      </label>
+      <label>Dropbox App Key
+        <input id="cfg-dropbox" type="text" placeholder="App key Dropbox" autocomplete="off">
+      </label>
+      <label>MediaFire App ID
+        <input id="cfg-mf-id" type="text" placeholder="App ID MediaFire" autocomplete="off">
+      </label>
+      <label>MediaFire API Key
+        <input id="cfg-mf-key" type="password" placeholder="API Key MediaFire" autocomplete="off">
+      </label>
+      <label>Telegram Bot Token
+        <input id="cfg-tg" type="password" placeholder="Token dari @BotFather" autocomplete="off">
+      </label>
+      <button id="saveConfig" type="button">Simpan Pengaturan</button>
+      <p class="note">Disimpan terenkripsi di HP. Jangan kirim bot token atau secret ke chat maupun ke repo.</p>
+    </details>
+
+    <footer class="foot">WebView v1.2 &middot; OAuth2 + PKCE</footer>
   </main>
 
   <div class="toast" id="toast" role="status"></div>

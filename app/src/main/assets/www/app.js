@@ -6,45 +6,120 @@
   var toastEl = document.getElementById("toast");
   var hintEl = document.getElementById("hintText");
   var toastTimer = null;
-  var busyTimer = null;
+  var config = {};
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2600);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 3000);
   }
+  window.showToast = showToast;
 
-  function setStatus(text, busy) {
+  function setStatus(text, connected) {
     statusText.textContent = text;
-    statusDot.classList.toggle("busy", !!busy);
+    statusDot.classList.toggle("busy", false);
+    statusDot.style.background = connected ? "#3ddc84" : "#ff5252";
+  }
+  // Dipanggil dari Kotlin (hasil login / status tersimpan).
+  window.setStatus = function (text, connected) { setStatus(text, connected); };
+
+  var NEED_LABEL = {
+    "Google Drive": "Client ID Google",
+    "Dropbox": "App Key Dropbox",
+    "MediaFire": "App ID + API Key MediaFire",
+    "Telegram": "Bot Token Telegram"
+  };
+  var CONFIG_KEY = {
+    "Google Drive": "google_client_id",
+    "Dropbox": "dropbox_client_id",
+    "MediaFire": "mediafire_api_id",
+    "Telegram": "telegram_bot_token"
+  };
+
+  function hasBridge() { return !!(window.Android && window.Android.connect); }
+
+  function loadConfig() {
+    try {
+      if (window.Android && window.Android.getConfig) {
+        config = JSON.parse(window.Android.getConfig()) || {};
+      }
+    } catch (e) { config = {}; }
+    var map = {
+      "cfg-google": "google_client_id",
+      "cfg-dropbox": "dropbox_client_id",
+      "cfg-mf-id": "mediafire_api_id",
+      "cfg-mf-key": "mediafire_api_key",
+      "cfg-tg": "telegram_bot_token"
+    };
+    Object.keys(map).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && config[map[id]]) el.value = config[map[id]];
+    });
   }
 
-  // Dipanggil dari Kotlin nanti saat OAuth sudah jadi.
-  window.setStatus = function (text, connected) {
-    setStatus(text, false);
-    statusDot.style.background = connected ? "#3ddc84" : "#ff5252";
-  };
+  var saveBtn = document.getElementById("saveConfig");
+  if (saveBtn) saveBtn.addEventListener("click", function () {
+    var data = {
+      google_client_id: document.getElementById("cfg-google").value.trim(),
+      dropbox_client_id: document.getElementById("cfg-dropbox").value.trim(),
+      mediafire_api_id: document.getElementById("cfg-mf-id").value.trim(),
+      mediafire_api_key: document.getElementById("cfg-mf-key").value.trim(),
+      telegram_bot_token: document.getElementById("cfg-tg").value.trim()
+    };
+    config = data;
+    try {
+      if (window.Android && window.Android.saveConfig) {
+        window.Android.saveConfig(JSON.stringify(data));
+      }
+    } catch (e) { /* abaikan */ }
+    showToast("Pengaturan disimpan.");
+  });
 
   document.querySelectorAll(".service-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var name = btn.getAttribute("data-service");
       if (btn.classList.contains("connecting")) return;
+      if (!hasBridge()) {
+        // Pratinjau di browser biasa (tanpa bridge): perilaku lama.
+        btn.classList.add("connecting");
+        setStatus("Status: Menghubungkan ke " + name + "...", false);
+        setTimeout(function () {
+          btn.classList.remove("connecting");
+          setStatus("Status: Disconnected", false);
+          showToast("Buka di aplikasi Android untuk login " + name + ".");
+        }, 1400);
+        return;
+      }
+      var key = CONFIG_KEY[name];
+      var needMediaFireKey = name === "MediaFire" && !config.mediafire_api_key;
+      if ((key && !config[key]) || needMediaFireKey) {
+        showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan (bawah).");
+        document.getElementById("settingsBox").open = true;
+        document.getElementById("settingsBox").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
       btn.classList.add("connecting");
-      setStatus("Status: Menghubungkan ke " + name + "...", true);
-      hintEl.textContent = "Menghubungkan ke " + name + "...";
-      if (busyTimer) clearTimeout(busyTimer);
-      busyTimer = setTimeout(function () {
-        btn.classList.remove("connecting");
+      setStatus("Status: Menghubungkan ke " + name + "...", false);
+      hintEl.textContent = "Login " + name + " dibuka di browser...";
+      var res = "";
+      try { res = window.Android.connect(name) || ""; } catch (e) { res = "error:" + e.message; }
+      setTimeout(function () { btn.classList.remove("connecting"); }, 1500);
+      if (res === "need_config") {
         setStatus("Status: Disconnected", false);
         hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
-        showToast("OAuth " + name + " belum tersedia - segera hadir.");
-      }, 1400);
-      try {
-        if (window.Android && window.Android.connect) window.Android.connect(name);
-      } catch (e) { /* WebView tanpa bridge: abaikan */ }
+        showToast("Isi dulu " + NEED_LABEL[name] + " di Pengaturan (bawah).");
+        document.getElementById("settingsBox").open = true;
+      } else if (res.indexOf("error:") === 0) {
+        setStatus("Status: Disconnected", false);
+        hintEl.textContent = "Ketuk salah satu layanan untuk menghubungkan.";
+        showToast(res.slice(6));
+      }
+      // "ok": hasil login datang dari native lewat window.setStatus / showToast.
     });
   });
+
+  loadConfig();
 
   // --- Animasi latar: grid bergerak + partikel melayang ---
   var canvas = document.getElementById("bg-canvas");
