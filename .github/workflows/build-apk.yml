@@ -51,9 +51,11 @@ jobs:
             echo 'Log build gagal:'
             echo
             echo '```'
-            awk '/What went wrong:/{p=1} p{print} /Try:/{if(p) exit}' /tmp/build.log | head -n 60
+            grep -E '^e: ' /tmp/build.log | head -n 40 || true
             echo '---'
-            grep -E "Dependency '|requires libraries|minCompileSdk|minSdk|issue.*found" /tmp/build.log | head -n 40 || true
+            awk '/What went wrong:/{p=1} p{print} /Try:/{if(p) exit}' /tmp/build.log | head -n 40
+            echo '---'
+            grep -E "Dependency '|requires libraries|minCompileSdk|minSdk|issue.*found" /tmp/build.log | head -n 20 || true
             echo '```'
           } > /tmp/issue-body.txt
           gh issue create --title 'Log build APK gagal' --body-file /tmp/issue-body.txt
