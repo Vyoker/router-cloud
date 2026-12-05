@@ -26,7 +26,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.4'
+          gradle-version: '8.7'
 
       - name: Build Release APK
         run: |
@@ -51,7 +51,9 @@ jobs:
             echo 'Log build gagal:'
             echo
             echo '```'
-            grep -E 'error:|Execution failed|FAILED|What went wrong|^e: ' /tmp/build.log | head -n 80 || true
+            awk '/What went wrong:/{p=1} p{print} /Try:/{if(p) exit}' /tmp/build.log | head -n 60
+            echo '---'
+            grep -E "Dependency '|requires libraries|minCompileSdk|minSdk|issue.*found" /tmp/build.log | head -n 40 || true
             echo '```'
           } > /tmp/issue-body.txt
           gh issue create --title 'Log build APK gagal' --body-file /tmp/issue-body.txt
