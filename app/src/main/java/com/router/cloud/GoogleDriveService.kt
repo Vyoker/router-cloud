@@ -1,6 +1,5 @@
 package com.router.cloud
 
-import android.content.Context
 import android.util.Log
 
 class GoogleDriveService : CloudService("Google Drive") {
@@ -11,7 +10,7 @@ class GoogleDriveService : CloudService("Google Drive") {
     }
 
     override fun disconnect() {
-        // TODO: Implement Google Drive disconnect
+        // TODO: Implement Google Drive disconnected
         Log.d("CloudService", "Google Drive disconnected")
     }
 
