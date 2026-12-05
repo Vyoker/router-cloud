@@ -878,8 +878,10 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                     }
                     uri = resolver.insert(collection, values)
                 }
-                if (uri != null) {
-                    resolver.openOutputStream(uri, "wt")?.use { out ->
+                // Salin ke val lokal supaya smart cast jalan di dalam closure use{}.
+                val outUri = uri
+                if (outUri != null) {
+                    resolver.openOutputStream(outUri, "wt")?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     }
                 }
