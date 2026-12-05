@@ -62,7 +62,7 @@
 
             <Button
                 android:id="@+id/btnGoogleDrive"
-                style="?attr/buttonStyleBorderless"
+                style="?attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="?attr/colorPrimary"
@@ -79,7 +79,7 @@
 
             <Button
                 android:id="@+id/btnDropbox"
-                style="?attr/buttonStyleBorderless"
+                style="?attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="?attr/colorPrimary"
@@ -96,7 +96,7 @@
 
             <Button
                 android:id="@+id/btnMediafire"
-                style="?attr/buttonStyleBorderless"
+                style="?attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="?attr/colorPrimary"
@@ -113,7 +113,7 @@
 
             <Button
                 android:id="@+id/btnTelegram"
-                style="?attr/buttonStyleBorderless"
+                style="?attr/borderlessButtonStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="?attr/colorPrimary"
