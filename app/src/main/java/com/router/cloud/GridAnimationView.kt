@@ -11,6 +11,8 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
 import com.router.cloud.R
+import kotlin.math.cos
+import kotlin.math.sin
 
 class GridAnimationView(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -48,10 +50,10 @@ class GridAnimationView(context: Context, attrs: AttributeSet? = null) : View(co
         val steps = 8
         for (i in 0 until steps) {
             val angleRad = (i.toFloat() / steps) * 360f * (3.1415926535f / 180f) + (angle * 3.1415926535f / 180f)
-            val x1 = centerX + Math.cos(angleRad) * (size / 2f)
-            val y1 = centerY + Math.sin(angleRad) * (size / 2f)
-            val x2 = centerX + Math.cos(angleRad + 0.5f) * (size / 2f)
-            val y2 = centerY + Math.sin(angleRad + 0.5f) * (size / 2f)
+            val x1 = centerX + cos(angleRad) * (size / 2f)
+            val y1 = centerY + sin(angleRad) * (size / 2f)
+            val x2 = centerX + cos(angleRad + 0.5f) * (size / 2f)
+            val y2 = centerY + sin(angleRad + 0.5f) * (size / 2f)
 
             canvas.drawLine(x1, y1, x2, y2, paint)
         }
