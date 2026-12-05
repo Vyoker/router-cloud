@@ -7,4 +7,4 @@
     <string name="btn_connect_mediafire">MediaFire</string>
     <string name="btn_connect_telegram">Telegram</string>
     <string name="txt_subtitle">Connect your cloud accounts</string>
-</STRINGS>
+</resources>
