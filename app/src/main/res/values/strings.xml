@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Router Cloud</string>
+    <string name="title_activity_main">Router Cloud</string>
+    <string name="btn_connect_google_drive">Google Drive</string>
+    <string name="btn_connect_dropbox">Dropbox</string>
+    <string name="btn_connect_mediafire">MediaFire</string>
+    <string name="btn_connect_telegram">Telegram</string>
+    <string name="txt_subtitle">Connect your cloud accounts</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.RouterCloud" parent="Theme.MaterialComponents.Day.NoActionBar">
+        <item name="colorPrimary">#0A0E20</item>
+        <item name="colorPrimaryVariant">#1B1F3F</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#00D2FF</item>
+        <item name="colorSecondaryVariant">#00B8D9</item>
+        <item name="colorOnSecondary">#050511</item>
+        <item name="android:statusBarColor">#0A0E20</item>
+    </style>
+</resources>
