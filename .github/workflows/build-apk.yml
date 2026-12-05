@@ -33,7 +33,29 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*') }}
           
+      - name: Create Gradle Wrapper if Missing
+        run: |
+          if [ ! -f "android/gradlew" ]; then
+            echo "Creating Gradle wrapper..."
+            mkdir -p android/gradle/wrapper
+            cat > android/gradle/wrapper/gradle-wrapper.properties << 'PROPS'
+distributionBase=GRADLE_DISTRIBUTION
+distributionPath=wrapper/dists
+zipStoreBase=GRADLE_ZIP_STORE
+zipStorePath=wrapper/dists
+distributionUrl=https://services.gradle.org/distributions/gradle-8.4-all.zip
+PROPS
+            # Create a minimal gradle wrapper script
+            cat > android/gradlew << 'SCRIPT'
+#!/usr/bin/env bash
+cd "$(dirname "$0")"
+exec java -jar "$(dirname "$0")/../gradle/wrapper/gradle-wrapper.jar" "$@"
+SCRIPT
+            chmod +x android/gradlew
+          fi
+          
       - name: Grant execute permission for gradlew
+        if: exists('android/gradlew')
         run: chmod +x android/gradlew
           
       - name: Decode and save keystore
@@ -41,6 +63,7 @@ jobs:
           echo "${KEYSTORE_BASE64}" | base64 -d > android/keystore.keystore
           
       - name: Build Release APK
+        if: exists('android/gradlew')
         run: |
           cd android
           ./gradlew assembleRelease --no-daemon
