@@ -19,10 +19,12 @@ class GridAnimationView(context: Context, attrs: AttributeSet? = null) : View(co
 
     private var angle = 0f
     private val handler = Handler(Looper.getMainLooper())
-    private val runnable = Runnable {
-        angle += 2f
-        if (angle > 360f) angle -= 360f
-        postDelayed(runnable, 16)
+    private val runnable = object : Runnable {
+        override fun run() {
+            angle += 2f
+            if (angle > 360f) angle -= 360f
+            handler.postDelayed(this, 16)
+        }
     }
 
     init {
