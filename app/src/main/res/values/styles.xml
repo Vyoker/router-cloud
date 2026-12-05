@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.RouterCloud" parent="Theme.MaterialComponents.Day.NoActionBar">
+    <style name="Theme.RouterCloud" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">#0A0E20</item>
         <item name="colorPrimaryVariant">#1B1F3F</item>
         <item name="colorOnPrimary">#FFFFFF</item>
