@@ -32,7 +32,6 @@ jobs:
           cache-dir: ${{ runner.temp }}/gradle-cache
           
       - name: Grant execute permission for gradlew
-        if: file_exists('android/gradlew')
         run: chmod +x android/gradlew
           
       - name: Decode and save keystore
@@ -40,7 +39,6 @@ jobs:
           echo "${KEYSTORE_BASE64}" | base64 -d > android/keystore.keystore
           
       - name: Build Release APK
-        if: file_exists('android/gradlew')
         run: |
           cd android
           ./gradlew assembleRelease --no-daemon
