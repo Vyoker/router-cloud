@@ -1,5 +1,9 @@
 package com.router.cloud
 
+import android.content.ContentUris
+import android.content.ContentValues
+import android.net.Uri
+import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.appcompat.app.AppCompatActivity
@@ -327,12 +331,19 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                     "Telegram" -> {
                         val bot = store.getConfig("telegram_bot_token")
                         if (bot.isBlank()) throw Exception("Isi dulu Bot Token Telegram di Pengaturan.")
+                        // Pulihkan daftar dari cadangan bila index lokal kosong
+                        // (mis. habis uninstall saat update APK).
+                        restoreTelegramIndexIfNeeded()
                         val res = get("${OAuthConfig.TELEGRAM_API_BASE}$bot/getMe", null)
                         val r = JSONObject(res).optJSONObject("result")
+                        val idx = telegramIndex()
+                        var total = 0L
+                        for (i in 0 until idx.length()) total += idx.getJSONObject(i).optLong("size", 0)
                         JSONObject().put("ok", true).put("service", service)
                             .put("name", r?.optString("username", "") ?: "")
                             .put("email", "")
-                            .put("used", -1).put("total", -1).toString()
+                            .put("used", total).put("total", -1)
+                            .put("file_count", idx.length()).toString()
                     }
                     else -> throw Exception("Layanan tidak dikenal: $service")
                 }
@@ -481,7 +492,24 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     private fun listTelegram(): String {
+        // Index lokal bisa kosong habis uninstall (update APK) — pulihkan
+        // dari cadangan di Documents bila ada.
+        restoreTelegramIndexIfNeeded()
         val idx = telegramIndex()
+        // Lengkapi ukuran entri lama (size 0) lewat getFile; kegagalan
+        // per entri diabaikan supaya daftar tetap tampil.
+        var changed = false
+        for (i in 0 until idx.length()) {
+            val e = idx.getJSONObject(i)
+            if (e.optLong("size", 0) <= 0) {
+                val sz = telegramFileSize(e.optString("file_id"))
+                if (sz != null && sz > 0) {
+                    e.put("size", sz)
+                    changed = true
+                }
+            }
+        }
+        if (changed) saveTelegramIndex(idx)
         val arr = JSONArray()
         for (i in 0 until idx.length()) {
             val e = idx.getJSONObject(i)
@@ -496,6 +524,19 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }
         return JSONObject().put("ok", true).put("files", arr)
             .put("telegram_note", true).toString()
+    }
+
+    /** Ukuran file Telegram lewat getFile (dipakai melengkapi entri lama). null bila gagal. */
+    private fun telegramFileSize(fileId: String): Long? {
+        return try {
+            val bot = store.getConfig("telegram_bot_token")
+            if (bot.isBlank() || fileId.isBlank()) return null
+            val res = get("${OAuthConfig.TELEGRAM_API_BASE}$bot/getFile?file_id=${enc(fileId)}", null)
+            val sz = JSONObject(res).optJSONObject("result")?.optLong("file_size", 0) ?: 0
+            if (sz > 0) sz else null
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // ---------- Upload per layanan ----------
@@ -791,6 +832,131 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
 
     private fun saveTelegramIndex(arr: JSONArray) {
         store.setConfig("telegram_file_index", arr.toString())
+        // Cadangan ke penyimpanan publik — tidak ikut terhapus saat uninstall.
+        try {
+            backupTelegramIndex(arr.toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "backup index Telegram gagal (diabaikan): ${e.message}")
+        }
+    }
+
+    // ---------- Cadangan index Telegram (v1.6) ----------
+    //
+    // Akar masalah daftar hilang tiap update: update APK wajib uninstall
+    // (tanda tangan berubah), dan uninstall menghapus EncryptedShared-
+    // Preferences beserta index lokal Telegram. File di chat bot sendiri
+    // aman, tapi Bot API tidak bisa mengambil riwayat chat lama, jadi
+    // daftar tidak bisa dibangun ulang dari server.
+    //
+    // Solusi: setiap kali index berubah, tulis juga salinannya ke
+    // Documents/RouterCloud/telegram-index.json (lokasi publik — TIDAK
+    // ikut terhapus saat uninstall). Saat start / saat daftar dibuka,
+    // bila index lokal kosong tapi cadangan ada, impor otomatis.
+    // Index lokal terenkripsi tetap jadi penyimpanan utama.
+
+    private fun backupTelegramIndex(json: String) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val resolver = activity.contentResolver
+                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+                val selection = MediaStore.Files.FileColumns.RELATIVE_PATH + "=? AND " +
+                    MediaStore.Files.FileColumns.DISPLAY_NAME + "=?"
+                val args = arrayOf("Documents/RouterCloud/", BACKUP_FILE_NAME)
+                var uri: Uri? = null
+                resolver.query(collection, projection, selection, args, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID))
+                        uri = ContentUris.withAppendedId(collection, id)
+                    }
+                }
+                if (uri == null) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Files.FileColumns.DISPLAY_NAME, BACKUP_FILE_NAME)
+                        put(MediaStore.Files.FileColumns.MIME_TYPE, "application/json")
+                        put(MediaStore.Files.FileColumns.RELATIVE_PATH, "Documents/RouterCloud/")
+                    }
+                    uri = resolver.insert(collection, values)
+                }
+                if (uri != null) {
+                    resolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            } else {
+                // API < 29: lokasi app-specific (tidak sekuat MediaStore,
+                // tapi tetap lebih baik daripada tidak ada cadangan).
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS),
+                    "RouterCloud"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                File(dir, BACKUP_FILE_NAME).writeText(json, Charsets.UTF_8)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "backupTelegramIndex gagal: ${e.message}")
+        }
+    }
+
+    private fun readTelegramIndexBackup(): String {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val resolver = activity.contentResolver
+                val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+                val selection = MediaStore.Files.FileColumns.RELATIVE_PATH + "=? AND " +
+                    MediaStore.Files.FileColumns.DISPLAY_NAME + "=?"
+                val args = arrayOf("Documents/RouterCloud/", BACKUP_FILE_NAME)
+                resolver.query(collection, projection, selection, args, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID))
+                        val uri = ContentUris.withAppendedId(collection, id)
+                        resolver.openInputStream(uri)?.use { input ->
+                            return input.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                }
+                return ""
+            } else {
+                @Suppress("DEPRECATION")
+                val f = File(
+                    File(
+                        activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS),
+                        "RouterCloud"
+                    ),
+                    BACKUP_FILE_NAME
+                )
+                return if (f.exists()) f.readText(Charsets.UTF_8) else ""
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "readTelegramIndexBackup gagal: ${e.message}")
+            return ""
+        }
+    }
+
+    /**
+     * Pulihkan index Telegram dari cadangan bila index lokal kosong.
+     * Kembalikan jumlah file yang dipulihkan (0 = tidak ada yang dipulihkan).
+     * Aman dipanggil berulang: bila index lokal sudah terisi, tidak ngapa-ngapain.
+     */
+    fun restoreTelegramIndexIfNeeded(): Int {
+        return try {
+            if (telegramIndex().length() > 0) return 0
+            val raw = readTelegramIndexBackup()
+            if (raw.isBlank()) return 0
+            val arr = try {
+                JSONArray(raw)
+            } catch (e: Exception) {
+                return 0
+            }
+            if (arr.length() == 0) return 0
+            saveTelegramIndex(arr)
+            arr.length()
+        } catch (e: Exception) {
+            Log.w(TAG, "restoreTelegramIndexIfNeeded gagal: ${e.message}")
+            0
+        }
     }
 
     // ---------- HTTP kecil (tanpa library tambahan) ----------
@@ -932,6 +1098,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     companion object {
         private const val TAG = "CloudFiles"
         const val MAX_BYTES = 50L * 1024 * 1024
+        private const val BACKUP_FILE_NAME = "telegram-index.json"
         private const val DRIVE_FILES = "https://www.googleapis.com/drive/v3/files"
         private const val DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
         private const val DBX_API = "https://api.dropboxapi.com"

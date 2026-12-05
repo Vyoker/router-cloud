@@ -489,9 +489,18 @@
       mid.appendChild(sub);
       if (on) {
         if (s === "Telegram") {
+          // Telegram tidak punya kuota — tampilkan jumlah file + total
+          // ukuran tersimpan dari index (bukan bar kuota palsu).
           var note = document.createElement("p");
           note.className = "acct-note";
-          note.textContent = "Penyimpanan bot Telegram";
+          if (d && typeof d.file_count === "number") {
+            note.textContent = d.file_count + " file · total " +
+              fmtSizeID(d.used >= 0 ? d.used : 0) + " tersimpan";
+          } else if (d) {
+            note.textContent = "Penyimpanan bot Telegram";
+          } else {
+            note.textContent = "Memuat info akun...";
+          }
           mid.appendChild(note);
         } else if (d && d.used >= 0 && d.total > 0) {
           var pct = Math.min(100, Math.round(d.used / d.total * 100));
@@ -659,6 +668,7 @@
   // Dipanggil dari Kotlin (hasil listFiles).
   window.onFilesResult = function (b64) {
     var res = fmB64ToJson(b64);
+    var statsEl = document.getElementById("fmStats");
     if (!res.ok) {
       if (res.code === "relogin_google") {
         showToast("Token Google lama (scope drive.file). Ketuk Google Drive untuk login ulang.");
@@ -666,10 +676,23 @@
         showToast(res.error || "Gagal memuat file.");
       }
       fmNoteEl.textContent = fmServiceNote();
+      if (statsEl) statsEl.hidden = true;
       renderFmList([]);
       return;
     }
     fmNoteEl.textContent = fmServiceNote();
+    // Header statistik Telegram: jumlah file + total ukuran tersimpan.
+    if (statsEl) {
+      if (fmService === "Telegram") {
+        var files = res.files || [];
+        var total = 0;
+        files.forEach(function (f) { total += f.size || 0; });
+        statsEl.textContent = files.length + " file · total " + fmtSizeID(total) + " tersimpan";
+        statsEl.hidden = false;
+      } else {
+        statsEl.hidden = true;
+      }
+    }
     renderFmList(res.files || []);
   };
 

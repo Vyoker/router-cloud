@@ -42,6 +42,20 @@ class MainActivity : AppCompatActivity() {
 
         oauthManager = OAuthManager(this)
         cloudFiles = CloudFiles(this, oauthManager)
+        // v1.6: pulihkan daftar file Telegram dari cadangan di Documents
+        // bila index lokal kosong (mis. habis uninstall saat update APK).
+        Thread {
+            val n = cloudFiles.restoreTelegramIndexIfNeeded()
+            if (n > 0) {
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Daftar file Telegram dipulihkan ($n file). Hubungkan Telegram lagi untuk mengunduh.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
         // Pemilih file sistem (tanpa permission storage).
         pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) handlePickedFile(uri)
