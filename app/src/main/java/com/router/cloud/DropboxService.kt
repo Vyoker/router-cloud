@@ -1,15 +1,16 @@
 package com.router.cloud
 
+import android.util.Log
+
 class DropboxService : CloudService("Dropbox") {
 
     override fun connect() {
         // TODO: Implement Dropbox OAuth 2.0 authentication
-        println("Dropbox connection started")
+        Log.d(TAG, "Dropbox connection started")
     }
 
     override fun disconnect() {
-        // TODO: Implement Dropbox disconnect
-        println("Dropbox disconnected")
+        Log.d(TAG, "Dropbox disconnected")
     }
 
     override fun getStatus(): String {
@@ -18,12 +19,16 @@ class DropboxService : CloudService("Dropbox") {
 
     override fun uploadFile(path: String, data: ByteArray) {
         // TODO: Implement Dropbox file upload
-        println("Uploading to Dropbox: $path")
+        Log.d(TAG, "Uploading to Dropbox: $path")
     }
 
     override fun downloadFile(path: String): ByteArray? {
         // TODO: Implement Dropbox file download
-        println("Downloading from Dropbox: $path")
+        Log.d(TAG, "Downloading from Dropbox: $path")
         return null
+    }
+
+    companion object {
+        private const val TAG = "CloudService"
     }
 }

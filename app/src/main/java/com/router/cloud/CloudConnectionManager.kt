@@ -7,7 +7,7 @@ import android.widget.Toast
 
 class CloudConnectionManager(private val context: Context) {
 
-    val services = mutableMapOf(
+    val services: Map<String, CloudService> = mapOf(
         "Google Drive" to GoogleDriveService(),
         "Dropbox" to DropboxService(),
         "MediaFire" to MediaFireService(),
