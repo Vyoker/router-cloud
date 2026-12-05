@@ -100,9 +100,14 @@
   }
 
   /** Alur hubungkan yang sama dipakai tombol Beranda, kartu Akun, dan kartu Telegram. */
-  function tryConnect(name, btn) {
+  function tryConnect(name, btn, skipGuide) {
     if (!hasBridge()) {
       showToast("Buka di aplikasi Android untuk login " + name + ".");
+      return;
+    }
+    // Layanan belum terhubung -> buka panduan dulu (bukan langsung login).
+    if (!skipGuide && fmConnected().indexOf(name) < 0) {
+      openGuide(name);
       return;
     }
     if (missingConfig(name)) {
@@ -150,6 +155,163 @@
 
   document.getElementById("tgCardAdd").addEventListener("click", function () {
     tryConnect("Telegram", null);
+  });
+
+  // --- Panduan (walk-through) v1.5 ---
+  var GUIDES = {
+    "Telegram": {
+      title: "Cara isi Telegram",
+      sub: "Buat bot sendiri di @BotFather, lalu tempel tokennya.",
+      steps: [
+        { text: "Buka Telegram, cari @BotFather, lalu ketuk Start.", url: "https://t.me/BotFather", urlLabel: "Buka @BotFather" },
+        { text: "Kirim /newbot, lalu ikuti perintahnya: nama bot, kemudian username (harus berakhiran \"bot\").", copy: "/newbot" },
+        { text: "Salin token dari balasan BotFather, lalu tempel di kolom Telegram Bot Token di Pengaturan." },
+        { text: "PENTING: kirim /start ke bot yang baru dibuat — tanpa ini aplikasi tidak bisa menemukan chat kamu untuk kirim file.", copy: "/start" },
+        { text: "Simpan Pengaturan, lalu ketuk tombol TELEGRAM untuk tes." }
+      ]
+    },
+    "Google Drive": {
+      title: "Cara isi Google Drive",
+      sub: "Daftarkan aplikasi ini di Google Cloud Console, lalu tempel Client ID-nya.",
+      steps: [
+        { text: "Buka Google Cloud Console, lalu buat project baru.", url: "https://console.cloud.google.com", urlLabel: "Buka Cloud Console" },
+        { text: "Aktifkan Google Drive API: buka Library, cari Google Drive API, lalu ketuk Enable.", url: "https://console.cloud.google.com/apis/library", urlLabel: "Buka API Library" },
+        { text: "Buka Credentials, lalu Create Credentials, pilih OAuth client ID, tipe Android. Isi Package name di bawah ini dan SHA-1 dari kotak di atas panduan ini.", url: "https://console.cloud.google.com/apis/credentials", urlLabel: "Buka Credentials", copy: "com.router.cloud", copyLabel: "Package name" },
+        { text: "Salin Client ID yang dibuat (bentuk xxx.apps.googleusercontent.com), lalu tempel di kolom Google Client ID di Pengaturan." },
+        { text: "Buka OAuth consent screen, isi nama aplikasi, lalu tambahkan akun Google kamu di Test users (mode Testing).", url: "https://console.cloud.google.com/apis/credentials/consent", urlLabel: "Buka Consent Screen" },
+        { text: "Simpan Pengaturan, lalu ketuk GOOGLE DRIVE untuk login ulang." }
+      ]
+    },
+    "Dropbox": {
+      title: "Cara isi Dropbox",
+      sub: "Buat aplikasi di Dropbox App Console, lalu tempel App Key-nya.",
+      steps: [
+        { text: "Buka Dropbox App Console, lalu ketuk Create app.", url: "https://www.dropbox.com/developers/apps", urlLabel: "Buka App Console" },
+        { text: "Pilih Scoped access, lalu Full Dropbox, beri nama aplikasi, lalu ketuk Create." },
+        { text: "Di tab Settings, bagian Redirect URIs, tambah alamat di bawah ini, lalu ketuk Add.", copy: "com.router.cloud:/oauth2redirect", copyLabel: "Redirect URI" },
+        { text: "Di tab Permissions, centang account_info.read, files.content.read, dan files.content.write, lalu ketuk Submit." },
+        { text: "Salin App key (di tab Settings), lalu tempel di kolom Dropbox App Key di Pengaturan." },
+        { text: "Simpan Pengaturan, lalu ketuk DROPBOX untuk login." }
+      ]
+    },
+    "MediaFire": {
+      title: "Cara isi MediaFire",
+      sub: "Buat aplikasi di developer MediaFire, lalu isi App ID, API Key, email, dan password.",
+      steps: [
+        { text: "Buka halaman developer MediaFire (login dulu), lalu buat aplikasi.", url: "https://www.mediafire.com/developers/apps/", urlLabel: "Buka Developer MediaFire" },
+        { text: "Salin App ID dan API Key dari aplikasi yang dibuat." },
+        { text: "Isi juga Email dan Password akun MediaFire kamu di Pengaturan — login API baru membutuhkannya." },
+        { text: "Simpan Pengaturan, lalu ketuk MEDIAFIRE untuk login." }
+      ]
+    }
+  };
+
+  var guideService = "";
+  var guideSheetEl = document.getElementById("guideSheet");
+
+  function copyValue(v) {
+    try {
+      if (window.Android && window.Android.copyText) { window.Android.copyText(v); return; }
+    } catch (e) { /* lanjut ke fallback */ }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(v).then(
+        function () { showToast("Disalin."); },
+        function () { showToast("Gagal menyalin."); }
+      );
+    } else {
+      showToast("Salin manual: " + v);
+    }
+  }
+
+  function openExternal(url) {
+    try {
+      if (window.Android && window.Android.openUrl) { window.Android.openUrl(url); return; }
+    } catch (e) { /* lanjut */ }
+    window.open(url, "_blank");
+  }
+
+  function openGuide(name) {
+    var g = GUIDES[name];
+    if (!g) return;
+    guideService = name;
+    document.getElementById("guideTitle").textContent = g.title;
+    document.getElementById("guideSub").textContent = g.sub;
+    var shaBox = document.getElementById("guideShaBox");
+    if (name === "Google Drive") {
+      shaBox.hidden = false;
+      var sha = "";
+      try { if (window.Android && window.Android.getSigningSha1) sha = window.Android.getSigningSha1() || ""; } catch (e) { sha = ""; }
+      document.getElementById("guideSha").textContent = sha || "Tidak bisa dibaca — buka panduan ini di aplikasi Android.";
+      document.getElementById("guideShaCopy").style.display = sha ? "" : "none";
+    } else {
+      shaBox.hidden = true;
+    }
+    var ol = document.getElementById("guideSteps");
+    ol.innerHTML = "";
+    g.steps.forEach(function (st, i) {
+      var li = document.createElement("li");
+      var num = document.createElement("span");
+      num.className = "gs-num";
+      num.textContent = String(i + 1);
+      var body = document.createElement("div");
+      body.className = "gs-body";
+      var p = document.createElement("p");
+      p.textContent = st.text;
+      body.appendChild(p);
+      if (st.copy) {
+        if (st.copyLabel) {
+          var lb = document.createElement("p");
+          lb.className = "guide-val-label";
+          lb.textContent = st.copyLabel;
+          body.appendChild(lb);
+        }
+        var vr = document.createElement("div");
+        vr.className = "guide-val";
+        var cd = document.createElement("code");
+        cd.textContent = st.copy;
+        var cb = document.createElement("button");
+        cb.type = "button";
+        cb.className = "copy-btn";
+        cb.textContent = "Salin";
+        cb.addEventListener("click", function () { copyValue(st.copy); });
+        vr.appendChild(cd);
+        vr.appendChild(cb);
+        body.appendChild(vr);
+      }
+      if (st.url) {
+        var ub = document.createElement("button");
+        ub.type = "button";
+        ub.className = "guide-link-btn";
+        ub.textContent = st.urlLabel || "Buka situs";
+        ub.addEventListener("click", function () { openExternal(st.url); });
+        body.appendChild(ub);
+      }
+      li.appendChild(num);
+      li.appendChild(body);
+      ol.appendChild(li);
+    });
+    guideSheetEl.hidden = false;
+  }
+  window.openGuide = openGuide;
+
+  function closeGuide() { guideSheetEl.hidden = true; }
+
+  document.getElementById("guideClose").addEventListener("click", closeGuide);
+  document.getElementById("guideSettings").addEventListener("click", function () {
+    closeGuide();
+    openSettings();
+  });
+  document.getElementById("guideLogin").addEventListener("click", function () {
+    closeGuide();
+    tryConnect(guideService, null, true);
+  });
+  document.getElementById("guideShaCopy").addEventListener("click", function () {
+    var t = document.getElementById("guideSha").textContent.trim();
+    if (t && t !== "—") copyValue(t);
+  });
+
+  document.querySelectorAll("[data-guide]").forEach(function (b) {
+    b.addEventListener("click", function () { openGuide(b.getAttribute("data-guide")); });
   });
 
   // --- Tab + bottom nav ---
@@ -373,6 +535,12 @@
         });
         mid.appendChild(off);
       } else {
+        var gbtn = document.createElement("button");
+        gbtn.type = "button";
+        gbtn.className = "acct-btn ghost";
+        gbtn.textContent = "Cara isi";
+        gbtn.addEventListener("click", function () { openGuide(s); });
+        mid.appendChild(gbtn);
         var on2 = document.createElement("button");
         on2.type = "button";
         on2.className = "acct-btn";
@@ -621,6 +789,7 @@
     fileSheetEl.hidden = true;
     destSheetEl.hidden = true;
     addSheetEl.hidden = true;
+    document.getElementById("guideSheet").hidden = true;
   }
 
   document.querySelectorAll(".fm-tab").forEach(function (btn) {

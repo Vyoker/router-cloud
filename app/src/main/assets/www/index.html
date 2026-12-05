@@ -61,6 +61,14 @@
         </button>
       </section>
 
+      <p class="guide-links-label">Butuh panduan cara isi?</p>
+      <div class="guide-links">
+        <button type="button" data-guide="Google Drive">Google Drive</button>
+        <button type="button" data-guide="Dropbox">Dropbox</button>
+        <button type="button" data-guide="MediaFire">MediaFire</button>
+        <button type="button" data-guide="Telegram">Telegram</button>
+      </div>
+
       <p class="hint" id="hintText">Ketuk salah satu layanan untuk menghubungkan.</p>
     </section>
 
@@ -111,6 +119,13 @@
       <header class="tab-head"><h1>Lainnya</h1></header>
       <details class="settings" id="settingsBox" open>
         <summary>Pengaturan login (Client ID / Token)</summary>
+        <p class="note">Bingung cara isi? Buka panduan langkah demi langkah:</p>
+        <div class="guide-links">
+          <button type="button" data-guide="Google Drive">Google Drive</button>
+          <button type="button" data-guide="Dropbox">Dropbox</button>
+          <button type="button" data-guide="MediaFire">MediaFire</button>
+          <button type="button" data-guide="Telegram">Telegram</button>
+        </div>
         <label>Google Client ID
           <input id="cfg-google" type="text" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
         </label>
@@ -138,12 +153,13 @@
       </details>
 
       <div class="about">
-        <p><b>Router Cloud v1.4</b></p>
+        <p><b>Router Cloud v1.5</b></p>
         <p>Hubungkan Google Drive, Dropbox, MediaFire, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
         <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
+        <p>Ketuk layanan yang belum terhubung untuk melihat panduan cara isi kredensialnya.</p>
       </div>
 
-      <footer class="foot">WebView v1.4 &middot; UI baru + MediaFire API</footer>
+      <footer class="foot">WebView v1.5 &middot; Panduan tiap cloud</footer>
     </section>
   </main>
 
@@ -191,6 +207,24 @@
     <p class="sheet-title">Tambah akun</p>
     <div id="addList"></div>
     <button type="button" id="addCancel" class="ghost">Batal</button>
+  </div>
+
+  <!-- Panduan (walk-through) v1.5 -->
+  <div class="sheet guide-sheet" id="guideSheet" hidden>
+    <p class="sheet-title" id="guideTitle"></p>
+    <p class="guide-sub" id="guideSub"></p>
+    <div id="guideShaBox" hidden>
+      <p class="guide-sha-label">SHA-1 APK yang terpasang di HP ini:</p>
+      <p class="guide-sha" id="guideSha">—</p>
+      <button type="button" class="copy-btn" id="guideShaCopy">Salin SHA-1</button>
+      <p class="note">SHA-1 ini harus sama dengan yang terdaftar di Google Cloud Console. SHA-1 keystore permanen: <span class="mono">38:D7:8E:C1:0B:64:43:B3:10:E2:91:8D:D5:EE:1E:5D:52:65:96:B7</span>. Kalau berbeda, login Google akan ditolak — itu artinya APK ini masih debug-signed, bukan keystore permanen.</p>
+    </div>
+    <ol class="guide-steps" id="guideSteps"></ol>
+    <div class="guide-actions">
+      <button type="button" id="guideLogin">Saya sudah isi, lanjut login</button>
+      <button type="button" id="guideSettings" class="ghost">Buka Pengaturan</button>
+      <button type="button" id="guideClose" class="ghost">Tutup</button>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status"></div>

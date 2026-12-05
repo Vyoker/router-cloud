@@ -509,4 +509,79 @@ body {
 }
 .sheet button.danger { border-color: rgba(255, 82, 82, .5); background: rgba(255, 82, 82, .1); color: #ff7070; }
 .sheet button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: #b9c0d4; }
+/* --- Panduan (walk-through) v1.5 --- */
+.guide-links-label { margin-top: 16px; color: #8f97ad; font-size: 12px; text-align: center; }
+.guide-links { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.guide-links button {
+  padding: 8px 12px; border-radius: 9px;
+  border: 1px solid rgba(0, 210, 255, .4);
+  background: rgba(0, 210, 255, .08);
+  color: #00d2ff; font-size: 12px; font-weight: 700;
+  cursor: pointer;
+}
+.settings .guide-links { justify-content: flex-start; }
+.guide-sheet { max-height: 84vh; overflow-y: auto; }
+.guide-sub { color: #b9c0d4; font-size: 12.5px; line-height: 1.55; }
+.guide-steps { list-style: none; display: flex; flex-direction: column; gap: 13px; margin-top: 14px; }
+.guide-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.gs-num {
+  width: 24px; height: 24px; flex: none;
+  border-radius: 50%;
+  background: #00d2ff; color: #050511;
+  font-size: 13px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 1px;
+}
+.gs-body { flex: 1; min-width: 0; }
+.gs-body > p { font-size: 13px; line-height: 1.55; color: #e6e9f2; }
+.guide-val-label { margin-top: 7px; font-size: 11px; color: #8f97ad; font-weight: 700; }
+.guide-val {
+  display: flex; gap: 8px; align-items: center;
+  margin-top: 7px; padding: 8px 10px;
+  border-radius: 9px;
+  background: #161b22;
+  border: 1px solid rgba(255, 255, 255, .14);
+}
+.guide-val code {
+  flex: 1; min-width: 0;
+  font-size: 11.5px; color: #7df3ff;
+  word-break: break-all;
+  font-family: monospace;
+}
+.copy-btn {
+  flex: none;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(0, 210, 255, .12);
+  color: #00d2ff;
+  font-size: 12px; font-weight: 800;
+  cursor: pointer;
+}
+.guide-link-btn {
+  margin-top: 7px;
+  padding: 8px 13px;
+  border-radius: 9px;
+  border: 1px solid rgba(125, 139, 255, .5);
+  background: rgba(125, 139, 255, .12);
+  color: #aab4ff;
+  font-size: 12px; font-weight: 700;
+  cursor: pointer;
+}
+.guide-sha-label { margin-top: 12px; font-size: 12px; font-weight: 700; color: #b9c0d4; }
+.guide-sha {
+  margin-top: 6px; padding: 9px 10px;
+  border-radius: 9px;
+  background: #161b22;
+  border: 1px solid rgba(255, 255, 255, .14);
+  font-family: monospace; font-size: 11.5px; color: #7df3ff;
+  word-break: break-all; line-height: 1.5;
+}
+#guideShaBox .copy-btn { margin-top: 8px; }
+#guideShaBox .note { margin-top: 10px; }
+.mono { font-family: monospace; font-size: 11px; word-break: break-all; }
+.guide-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.guide-actions #guideLogin { background: #00d2ff; color: #050511; border-color: #00d2ff; }
+.acct-btn.ghost { border-color: rgba(255, 255, 255, .2); background: transparent; color: #b9c0d4; margin-left: 8px; }
+
 #destList, #addList { display: flex; flex-direction: column; gap: 8px; }

@@ -2,7 +2,11 @@ package com.router.cloud
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -15,6 +19,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import java.io.File
 import java.io.FileOutputStream
 import org.json.JSONArray
@@ -333,6 +338,67 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 restoreStatus()
                 Toast.makeText(this@MainActivity, "$service diputuskan.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        // ---------- Panduan (walk-through) v1.5 ----------
+
+        /**
+         * SHA-1 fingerprint sertifikat penanda tangan APK yang TERPASANG.
+         * Dipakai panduan Google untuk diagnosis: nilainya harus sama
+         * dengan SHA-1 yang didaftarkan di Google Cloud Console.
+         * "" bila tidak bisa dibaca.
+         */
+        @JavascriptInterface
+        fun getSigningSha1(): String {
+            return try {
+                val pm = packageManager
+                val sigs: Array<android.content.pm.Signature> = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    @Suppress("DEPRECATION")
+                    val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    info.signingInfo?.apkContentsSigners ?: emptyArray()
+                } else {
+                    @Suppress("DEPRECATION")
+                    val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                    info.signatures ?: emptyArray()
+                }
+                val sig = sigs.firstOrNull() ?: return ""
+                val md = java.security.MessageDigest.getInstance("SHA-1")
+                val digest = md.digest(sig.toByteArray())
+                digest.joinToString(":") { "%02X".format(it) }
+            } catch (e: Exception) {
+                ""
+            }
+        }
+
+        /** Salin teks ke clipboard (tombol Salin di panduan). */
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Router Cloud", text))
+                    Toast.makeText(this@MainActivity, "Disalin.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Gagal menyalin.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        /** Buka URL konsol di Custom Tabs (tombol "Buka situs" di panduan). */
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            runOnUiThread {
+                try {
+                    CustomTabsIntent.Builder().build()
+                        .launchUrl(this@MainActivity, Uri.parse(url))
+                } catch (e: Exception) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (e2: Exception) {
+                        Toast.makeText(this@MainActivity, "Tidak bisa membuka tautan.", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
 
