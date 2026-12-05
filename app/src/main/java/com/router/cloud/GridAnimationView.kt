@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
@@ -18,7 +19,7 @@ class GridAnimationView(context: Context, attrs: AttributeSet? = null) : View(co
     }
 
     private var angle = 0f
-    private val handler = Handler()
+    private val handler = Handler(Looper.getMainLooper())
     private val runnable = Runnable {
 
         angle += 2f
@@ -46,7 +47,7 @@ class GridAnimationView(context: Context, attrs: AttributeSet? = null) : View(co
 
         val steps = 8
         for (i in 0 until steps) {
-            val angleRad = (i.toFloat / steps) * 360f * (3.1415926535f / 180f) + (angle * 3.1415926535f / 180f)
+            val angleRad = (i.toFloat() / steps) * 360f * (3.1415926535f / 180f) + (angle * 3.1415926535f / 180f)
             val x1 = centerX + Math.cos(angleRad) * (size / 2f)
             val y1 = centerY + Math.sin(angleRad) * (size / 2f)
             val x2 = centerX + Math.cos(angleRad + 0.5f) * (size / 2f)
