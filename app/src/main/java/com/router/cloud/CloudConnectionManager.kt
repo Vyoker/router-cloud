@@ -24,6 +24,18 @@ class CloudConnectionManager(private val context: Context) {
         updateStatus(service, statusText)
     }
 
+    // Dipakai WebView (tanpa Button/TextView native): panggil service + beri tahu
+    // user bahwa OAuth belum tersedia. Jangan pernah menampilkan "Connected" palsu.
+    fun connectServiceByName(name: String) {
+        val service = services[name] ?: run {
+            Toast.makeText(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        service.connect()
+        Toast.makeText(context, "$name: OAuth belum tersedia", Toast.LENGTH_SHORT).show()
+    }
+
     fun disconnectService(name: String, statusText: TextView) {
         val service = services[name] ?: run {
             Toast.makeText(context, "Service not supported: $name", Toast.LENGTH_SHORT).show()

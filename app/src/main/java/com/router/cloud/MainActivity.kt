@@ -1,40 +1,61 @@
 package com.router.cloud
 
+import android.annotation.SuppressLint
 import android.os.Bundle
-import android.widget.Button
-import android.widget.TextView
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var webView: WebView
     private lateinit var connectionManager: CloudConnectionManager
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         connectionManager = CloudConnectionManager(this)
 
-        val statusText: TextView = findViewById(R.id.txtStatus)
+        webView = findViewById(R.id.webView)
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.webViewClient = WebViewClient()
+        webView.webChromeClient = WebChromeClient()
+        webView.addJavascriptInterface(Bridge(), "Android")
+        webView.loadUrl("file:///android_asset/www/index.html")
+    }
 
-        val buttons = mapOf(
-            R.id.btnGoogleDrive to "Google Drive",
-            R.id.btnDropbox to "Dropbox",
-            R.id.btnMediafire to "MediaFire",
-            R.id.btnTelegram to "Telegram"
-        )
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
 
-        for ((id, label) in buttons) {
-            val button: Button = findViewById(id)
-            button.setOnClickListener {
-                connectionManager.connectService(label, button, statusText)
+    inner class Bridge {
+        @JavascriptInterface
+        fun connect(service: String) {
+            runOnUiThread {
+                connectionManager.connectServiceByName(service)
             }
         }
 
-        // Status awal dari layanan pertama.
-        connectionManager.updateStatus(
-            connectionManager.services.values.first(),
-            statusText
-        )
+        @JavascriptInterface
+        fun toast(message: String) {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @JavascriptInterface
+        fun getStatus(): String {
+            return "Disconnected"
+        }
     }
 }
