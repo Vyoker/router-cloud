@@ -56,8 +56,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            card_view:cardCornerRadius="12dp"
-            card_view:cardElevation="4dp">
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp">
 
             <Button
                 android:id="@+id/btnGoogleDrive"
@@ -73,8 +73,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            card_view:cardCornerRadius="12dp"
-            card_view:cardElevation="4dp">
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp">
 
             <Button
                 android:id="@+id/btnDropbox"
@@ -89,9 +89,9 @@
         <androidx.cardview.widget.CardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layoutMarginBottom="8dp"
-            card_view:cardCornerRadius="12dp"
-            card_view:cardElevation="4dp">
+            android:layout_marginBottom="8dp"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp">
 
             <Button
                 android:id="@+id/btnMediafire"
@@ -107,8 +107,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
-            card_view:cardCornerRadius="12dp"
-            card_view:cardElevation="4dp">
+            app:cardCornerRadius="12dp"
+            app:cardElevation="4dp">
 
             <Button
                 android:id="@+id/btnTelegram"
