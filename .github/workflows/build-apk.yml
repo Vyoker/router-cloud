@@ -28,6 +28,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Buat keystore debug (supaya APK bisa diinstal)
+        run: |
+          keytool -genkeypair -v -keystore keystore.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "KEYSTORE_PASSWORD=android" >> $GITHUB_ENV
+          echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=android" >> $GITHUB_ENV
+
       - name: Build Release APK
         run: |
           set +e
