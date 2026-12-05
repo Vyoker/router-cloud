@@ -2,7 +2,7 @@ package com.router.cloud
 
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.security.crypto.MasterKeys
 
 /**
  * Token OAuth + konfigurasi (client ID, bot token) disimpan terenkripsi
@@ -10,15 +10,17 @@ import androidx.security.crypto.MasterKey
  * Kunci: "<layanan>.access_token", ".refresh_token", ".expires_at".
  * Config: "cfg.google_client_id", "cfg.dropbox_client_id",
  * "cfg.mediafire_api_id", "cfg.mediafire_api_key", "cfg.telegram_bot_token".
+ *
+ * Catatan API: security-crypto 1.0.0 (stabil) BELUM punya kelas MasterKey
+ * dan create(context, file, key, ...) — itu baru ada di 1.1.0-alpha.
+ * Di 1.0.0 pakai MasterKeys.getOrCreate(...) + create(file, alias, context, ...).
  */
 class TokenStore(context: Context) {
 
     private val prefs = EncryptedSharedPreferences.create(
-        context,
         "router_cloud_secure",
-        MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build(),
+        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+        context,
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
     )
