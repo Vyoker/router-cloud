@@ -39,6 +39,28 @@
 
     <p class="hint" id="hintText">Ketuk salah satu layanan untuk menghubungkan.</p>
 
+    <section class="fm" id="fmBox">
+      <h2>File Manager</h2>
+      <div class="fm-tabs">
+        <button class="fm-tab" type="button" data-service="Google Drive">Drive</button>
+        <button class="fm-tab" type="button" data-service="Dropbox">Dropbox</button>
+        <button class="fm-tab" type="button" data-service="MediaFire">MediaFire</button>
+        <button class="fm-tab" type="button" data-service="Telegram">Telegram</button>
+      </div>
+      <p class="fm-note" id="fmNote">Pilih layanan yang terhubung untuk melihat file.</p>
+      <div class="fm-crumb" id="fmCrumb"></div>
+      <div class="fm-actions">
+        <button id="fmUpload" type="button">Upload File</button>
+        <button id="fmNewFolderBtn" type="button">Buat Folder</button>
+      </div>
+      <div class="fm-newfolder" id="fmNewFolderBox" hidden>
+        <input id="fmFolderName" type="text" placeholder="Nama folder baru" autocomplete="off">
+        <button id="fmCreateFolder" type="button">Buat</button>
+      </div>
+      <ul class="fm-list" id="fmList"></ul>
+      <p class="fm-empty" id="fmEmpty" hidden>Belum ada file di sini.</p>
+    </section>
+
     <details class="settings" id="settingsBox">
       <summary>Pengaturan login (Client ID / Token)</summary>
       <label>Google Client ID
@@ -60,8 +82,23 @@
       <p class="note">Disimpan terenkripsi di HP. Jangan kirim bot token atau secret ke chat maupun ke repo.</p>
     </details>
 
-    <footer class="foot">WebView v1.2 &middot; OAuth2 + PKCE</footer>
+    <footer class="foot">WebView v1.3 &middot; File Manager</footer>
   </main>
+
+  <div class="sheet" id="fileSheet" hidden>
+    <p class="sheet-title" id="sheetName"></p>
+    <button type="button" data-act="download">Download</button>
+    <button type="button" data-act="move">Pindah ke...</button>
+    <button type="button" data-act="copy">Salin ke...</button>
+    <button type="button" data-act="delete" class="danger">Hapus</button>
+    <button type="button" data-act="cancel" class="ghost">Batal</button>
+  </div>
+
+  <div class="sheet" id="destSheet" hidden>
+    <p class="sheet-title" id="destTitle">Pindah ke layanan:</p>
+    <div id="destList"></div>
+    <button type="button" id="destCancel" class="ghost">Batal</button>
+  </div>
 
   <div class="toast" id="toast" role="status"></div>
   <script src="app.js"></script>

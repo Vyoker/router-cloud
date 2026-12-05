@@ -2,23 +2,38 @@ package com.router.cloud
 
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.app.DownloadManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Message
+import android.provider.OpenableColumns
+import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
+import java.io.FileOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var oauthManager: OAuthManager
+    private lateinit var cloudFiles: CloudFiles
+    private lateinit var pickFileLauncher: ActivityResultLauncher<String>
     private var popupDialog: Dialog? = null
+    // Target upload yang dipilih di File Manager (diisi sebelum picker dibuka).
+    private var pendingUploadService = ""
+    private var pendingUploadFolder = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,6 +41,11 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         oauthManager = OAuthManager(this)
+        cloudFiles = CloudFiles(this, oauthManager)
+        // Pemilih file sistem (tanpa permission storage).
+        pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) handlePickedFile(uri)
+        }
 
         webView = findViewById(R.id.webView)
         webView.settings.javaScriptEnabled = true
@@ -130,6 +150,77 @@ class MainActivity : AppCompatActivity() {
     private fun escapeJs(s: String): String =
         s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
 
+    private fun b64(s: String): String =
+        Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+    private fun errJsonStr(msg: String): String =
+        JSONObject().put("ok", false).put("error", msg).toString()
+
+    /** Download file ke folder Downloads lewat DownloadManager. */
+    private fun enqueueDownload(url: String, authHeader: String, fileName: String) {
+        try {
+            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            val req = DownloadManager.Request(Uri.parse(url))
+                .setTitle(fileName)
+                .setDescription("Router Cloud")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+            if (authHeader.isNotBlank()) req.addRequestHeader("Authorization", authHeader)
+            dm.enqueue(req)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Download gagal: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) return c.getString(idx)
+            }
+        }
+        return null
+    }
+
+    private fun querySize(uri: Uri): Long {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (idx >= 0) return c.getLong(idx)
+            }
+        }
+        return -1
+    }
+
+    /** File dipilih dari picker -> salin ke cache -> upload ke layanan. */
+    private fun handlePickedFile(uri: Uri) {
+        val service = pendingUploadService
+        val folder = pendingUploadFolder
+        if (service.isBlank()) return
+        Thread {
+            try {
+                val name = queryDisplayName(uri) ?: "file_${System.currentTimeMillis()}"
+                val size = querySize(uri)
+                if (size > CloudFiles.MAX_BYTES) {
+                    js("window.onFilesOp('" + b64(errJsonStr("File terlalu besar (maks 50 MB).")) + "')")
+                    return@Thread
+                }
+                val cache = File(cacheDir, "upload_${System.currentTimeMillis()}")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(cache).use { output -> input.copyTo(output) }
+                } ?: throw Exception("Tidak bisa membaca file.")
+                cloudFiles.uploadFile(service, folder, cache, name) { json ->
+                    cache.delete()
+                    js("window.onFilesOp('" + b64(json) + "')")
+                }
+            } catch (e: Exception) {
+                js("window.onFilesOp('" + b64(errJsonStr(e.message ?: "Upload gagal.")) + "')")
+            }
+        }.start()
+    }
+
     inner class Bridge {
         /**
          * Dipanggil JS saat tombol layanan ditekan.
@@ -209,6 +300,72 @@ class MainActivity : AppCompatActivity() {
         fun getStatus(): String {
             val connected = oauthManager.connectedServices()
             return if (connected.isEmpty()) "Disconnected" else "Terhubung - " + connected.joinToString(", ")
+        }
+
+        // ---------- File Manager v1.3 ----------
+        // Hasil operasi dikirim balik asinkron sebagai Base64(JSON) ke
+        // window.onFilesResult / window.onFilesOp di app.js.
+
+        @JavascriptInterface
+        fun connectedList(): String {
+            return JSONArray(oauthManager.connectedServices()).toString()
+        }
+
+        @JavascriptInterface
+        fun listFiles(service: String, folderId: String) {
+            cloudFiles.listFiles(service, folderId) { json ->
+                js("window.onFilesResult('" + b64(json) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun createFolder(service: String, parentId: String, name: String) {
+            cloudFiles.createFolder(service, parentId, name) { json ->
+                js("window.onFilesOp('" + b64(json) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteFile(service: String, id: String, isFolder: Boolean) {
+            cloudFiles.deleteFile(service, id, isFolder) { json ->
+                js("window.onFilesOp('" + b64(json) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadFile(service: String, id: String, name: String) {
+            cloudFiles.downloadUrl(service, id, name) { json ->
+                try {
+                    val obj = JSONObject(json)
+                    if (!obj.optBoolean("ok", false)) {
+                        js("window.onFilesOp('" + b64(json) + "')")
+                        return@downloadUrl
+                    }
+                    val url = obj.getString("url")
+                    val header = obj.optString("header", "")
+                    val fileName = obj.optString("name", name)
+                    enqueueDownload(url, header, fileName)
+                    val ok = JSONObject().put("ok", true)
+                        .put("message", "Download dimulai: $fileName").toString()
+                    js("window.onFilesOp('" + b64(ok) + "')")
+                } catch (e: Exception) {
+                    js("window.onFilesOp('" + b64(errJsonStr("Download gagal: ${e.message}")) + "')")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun uploadFile(service: String, folderId: String) {
+            pendingUploadService = service
+            pendingUploadFolder = folderId
+            runOnUiThread { pickFileLauncher.launch("*/*") }
+        }
+
+        @JavascriptInterface
+        fun transferFile(srcService: String, srcId: String, srcName: String, dstService: String, move: Boolean) {
+            cloudFiles.transferFile(srcService, srcId, srcName, dstService, move) { json ->
+                js("window.onFilesOp('" + b64(json) + "')")
+            }
         }
     }
 }

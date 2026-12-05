@@ -20,9 +20,15 @@ object OAuthConfig {
     const val REDIRECT_URI = "com.router.cloud:/oauth2redirect"
 
     // Google Drive — OAuth2 + PKCE
+    // v1.3: scope PENUH — file manager harus melihat SEMUA file Drive,
+    // bukan hanya file buatan aplikasi (drive.file). Token lama yang
+    // ber-scope drive.file TIDAK bisa di-refresh ke scope baru:
+    // Alfi WAJIB login ulang Google Drive setelah update ini (ketuk
+    // tombol Google Drive; consent screen mode Testing tetap jalan
+    // dengan test user).
     const val GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     const val GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
-    const val GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+    const val GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive"
     const val GOOGLE_VERIFY_URL = "https://www.googleapis.com/drive/v3/about?fields=user"
 
     // Dropbox — OAuth2 + PKCE

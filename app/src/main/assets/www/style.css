@@ -4,9 +4,11 @@ body {
   background: #0a0e20;
   color: #fff;
   font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   -webkit-tap-highlight-color: transparent;
 }
+[hidden] { display: none !important; }
 
 #bg-canvas {
   position: fixed; inset: 0;
@@ -194,3 +196,132 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* --- File Manager v1.3 --- */
+.fm {
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 210, 255, .25);
+  background: rgba(10, 14, 32, .72);
+}
+.fm h2 {
+  color: #00d2ff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+}
+.fm-tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.fm-tab {
+  flex: 1 1 auto;
+  padding: 10px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 210, 255, .35);
+  background: #161b22;
+  color: #b9c0d4;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fm-tab.active { background: #00d2ff; color: #050511; border-color: #00d2ff; }
+.fm-tab.off { opacity: .45; }
+.fm-note { margin-top: 12px; color: #8f97ad; font-size: 12px; line-height: 1.5; }
+.fm-crumb { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.fm-crumb button {
+  background: none; border: none;
+  color: #00d2ff; font-size: 12.5px; font-weight: 700;
+  cursor: pointer; padding: 2px 0;
+}
+.fm-crumb span { color: #8f97ad; font-size: 12.5px; }
+.fm-actions { display: flex; gap: 8px; margin-top: 12px; }
+.fm-actions button {
+  flex: 1;
+  padding: 12px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(0, 210, 255, .12);
+  color: #00d2ff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fm-actions button:active { transform: scale(.98); }
+.fm-newfolder { display: flex; gap: 8px; margin-top: 10px; }
+.fm-newfolder input {
+  flex: 1;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: #161b22;
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+.fm-newfolder input:focus { border-color: #00d2ff; }
+.fm-newfolder button {
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #00d2ff;
+  color: #050511;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.fm-list { list-style: none; margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.fm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .04);
+  cursor: pointer;
+}
+.fm-row:active { border-color: rgba(0, 210, 255, .5); }
+.fm-ico { width: 22px; height: 22px; color: #00d2ff; flex: none; }
+.fm-ico svg { width: 22px; height: 22px; }
+.fm-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fm-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-meta { font-size: 11.5px; color: #8f97ad; }
+.fm-del {
+  flex: none;
+  background: none; border: none;
+  color: #ff7070; font-size: 12px; font-weight: 700;
+  cursor: pointer; padding: 6px 2px;
+}
+.fm-empty { margin-top: 12px; color: #8f97ad; font-size: 12.5px; text-align: center; }
+
+.sheet {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 6;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 18px 20px 26px;
+  border-radius: 18px 18px 0 0;
+  background: #12172a;
+  border: 1px solid rgba(0, 210, 255, .35);
+  border-bottom: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .5);
+}
+.sheet-title { color: #fff; font-size: 14px; font-weight: 700; margin-bottom: 6px; word-break: break-all; }
+.sheet button {
+  width: 100%;
+  padding: 13px;
+  border-radius: 11px;
+  border: 1px solid rgba(0, 210, 255, .4);
+  background: rgba(0, 210, 255, .1);
+  color: #00d2ff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sheet button.danger { border-color: rgba(255, 82, 82, .5); background: rgba(255, 82, 82, .1); color: #ff7070; }
+.sheet button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: #b9c0d4; }
+#destList { display: flex; flex-direction: column; gap: 8px; }
