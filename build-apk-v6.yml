@@ -1,0 +1,133 @@
+# Workflow v6 — DISIAPKAN untuk v1.9 (APK + AAB). File ini di root repo,
+# Alfi copy ke .github/workflows/build-apk.yml dari Termux saat v1.9 mulai
+# (API tidak bisa tulis workflow):
+#   cd ~/router-cloud
+#   git pull origin main
+#   cp build-apk-v6.yml .github/workflows/build-apk.yml
+#   git rm build-apk-v6.yml
+#   git add .github/workflows/build-apk.yml
+#   git commit -m "Workflow v6: build APK + AAB"
+#   git push origin main
+#
+# Bedanya dari v5: sesudah Build Release APK, workflow juga menjalankan
+# `gradle bundleRelease` dan mengunggah AAB-nya sebagai artefak
+# `router-cloud-aab-release` (file app-release.aab, buat upload Play Store).
+# AAB ditandatangani keystore yang SAMA dengan APK (permanen dari secret
+# bila terisi, debug bila tidak) — tidak perlu setting signing baru.
+# Keystore permanen: bila secret KEYSTORE_BASE64 berisi keystore valid
+# (base64 hasil `base64 -w0`), keystore itu yang dipakai — SHA-1 jadi
+# STABIL, login Google jalan terus dan update APK tidak perlu uninstall.
+# Bila secret kosong / bukan base64 valid, workflow jatuh ke keystore
+# debug baru seperti v4 dan build tetap hijau.
+name: Build Android APK + AAB Release
+
+permissions:
+  contents: read
+  issues: write
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Siapkan keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STOREPASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          STOREPASS="android"
+          ALIAS="androiddebugkey"
+          KEYPASS="android"
+          USE_SECRET="false"
+          if [ -n "$KEYSTORE_B64" ]; then
+            if echo "$KEYSTORE_B64" | base64 -d > keystore.keystore 2>/dev/null; then
+              if keytool -list -keystore keystore.keystore -storepass "$SECRET_STOREPASS" >/dev/null 2>&1; then
+                USE_SECRET="true"
+                STOREPASS="$SECRET_STOREPASS"
+                ALIAS="$SECRET_ALIAS"
+                KEYPASS="$SECRET_KEYPASS"
+              else
+                rm -f keystore.keystore
+              fi
+            else
+              rm -f keystore.keystore
+            fi
+          fi
+          if [ "$USE_SECRET" != "true" ]; then
+            keytool -genkeypair -v -keystore keystore.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "Keystore debug baru dibuat (SHA-1 berubah tiap run)."
+          else
+            echo "Keystore permanen dari secret dipakai."
+          fi
+          echo "KEYSTORE_PASSWORD=$STOREPASS" >> $GITHUB_ENV
+          echo "KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=$KEYPASS" >> $GITHUB_ENV
+          echo "--- SHA-1 keystore build ini (daftarkan ke Google Cloud Console bila pakai login Google) ---"
+          keytool -list -v -keystore keystore.keystore -storepass "$STOREPASS" -alias "$ALIAS" 2>/dev/null | grep -i "SHA1" || true
+
+      - name: Build Release APK
+        run: |
+          set +e
+          gradle assembleRelease --no-daemon --stacktrace > /tmp/build.log 2>&1
+          CODE=$?
+          tail -n 40 /tmp/build.log
+          exit $CODE
+
+      - name: Build Release AAB
+        run: |
+          set +e
+          gradle bundleRelease --no-daemon --stacktrace >> /tmp/build.log 2>&1
+          CODE=$?
+          tail -n 40 /tmp/build.log
+          exit $CODE
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: router-cloud-apk-release
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: router-cloud-aab-release
+          path: app/build/outputs/bundle/release/*.aab
+
+      - name: Tulis error ke Issue (kalau build gagal)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo 'Log build gagal:'
+            echo
+            echo '```'
+            grep -E '^e: ' /tmp/build.log | head -n 40 || true
+            echo '---'
+            awk '/What went wrong:/{p=1} p{print} /Try:/{if(p) exit}' /tmp/build.log | head -n 40
+            echo '---'
+            grep -E "Dependency '|requires libraries|minCompileSdk|minSdk|issue.*found" /tmp/build.log | head -n 20 || true
+            echo '```'
+          } > /tmp/issue-body.txt
+          gh issue create --title 'Log build APK/AAB gagal' --body-file /tmp/issue-body.txt
