@@ -8,8 +8,7 @@
 </head>
 <body>
   <canvas id="bg-canvas" aria-hidden="true"></canvas>
-  <div class="diag diag-a" aria-hidden="true"></div>
-  <div class="diag diag-b" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
 
   <main class="screen">
     <!-- ============ BERANDA ============ -->
@@ -95,6 +94,18 @@
           <button class="fm-tab" type="button" data-service="Telegram">Telegram</button>
         </div>
         <p class="fm-note" id="fmNote">Pilih layanan yang terhubung untuk melihat file.</p>
+        <div class="fm-sort">
+          <label for="fmSort">Urutkan:</label>
+          <select id="fmSort">
+            <option value="name-asc">Nama A–Z</option>
+            <option value="name-desc">Nama Z–A</option>
+            <option value="type">Jenis file</option>
+            <option value="size-desc">Ukuran terbesar</option>
+            <option value="size-asc">Ukuran terkecil</option>
+            <option value="date-desc">Tanggal terbaru</option>
+            <option value="date-asc">Tanggal terlama</option>
+          </select>
+        </div>
         <p class="fm-stats" id="fmStats" hidden></p>
         <div class="fm-crumb" id="fmCrumb"></div>
         <div class="fm-actions">
@@ -166,14 +177,14 @@
       </details>
 
       <div class="about">
-        <p><b>Router Cloud v1.6</b></p>
+        <p><b>Router Cloud v1.7</b></p>
         <p>Hubungkan Google Drive, Dropbox, MediaFire, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
         <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
         <p>Daftar file Telegram dicadangkan otomatis ke Documents/RouterCloud, jadi tidak hilang saat update aplikasi.</p>
         <p>Ketuk layanan yang belum terhubung untuk melihat panduan cara isi kredensialnya.</p>
       </div>
 
-      <footer class="foot">WebView v1.6 &middot; Tema glass + logo RC</footer>
+      <footer class="foot">WebView v1.7 &middot; Grid + sorting + splash VyokerDEV</footer>
     </section>
   </main>
 

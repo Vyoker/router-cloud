@@ -3,8 +3,8 @@ html, body { height: 100%; }
 body {
   background: #0a0e20;
   background-image:
-    radial-gradient(120% 55% at 85% 0%, rgba(0, 210, 255, .16), transparent 60%),
-    radial-gradient(100% 55% at 0% 100%, rgba(47, 84, 235, .20), transparent 60%);
+    radial-gradient(120% 55% at 85% 0%, rgba(0, 210, 255, .08), transparent 60%),
+    radial-gradient(100% 55% at 0% 100%, rgba(47, 84, 235, .10), transparent 60%);
   color: #fff;
   font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   overflow-x: hidden;
@@ -13,31 +13,33 @@ body {
 }
 [hidden] { display: none !important; }
 
+/* Teks sekunder: bayangan halus supaya tetap terbaca di atas kaca (v1.7). */
+.subtitle, .hint, .svc-state, .acct-sub, .fm-meta, .bk-meta, .note, .fm-note,
+.fm-empty, .guide-links-label, .quota-text, .acct-note, .guide-sub, .fm-stats,
+.info-text, .gs-body > p, .guide-val-label, .guide-sha-label, .err-text,
+.guide-link-btn, .bk-actions button {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .65);
+}
+
 #bg-canvas {
   position: fixed; inset: 0;
   width: 100%; height: 100%;
-  opacity: .55;
+  opacity: .4;
   z-index: 0;
 }
 
-.diag {
-  position: fixed;
-  width: 140vmax; height: 60vmax;
-  left: -30vmax;
-  background: linear-gradient(135deg, #00d2ff 0%, #0090c0 55%, #0077a8 100%);
-  transform: rotate(-38deg);
+/* --- Background grid kotak-kotak kecil + animasi fade (v1.7, ganti diagonal cyan) --- */
+.bg-grid {
+  position: fixed; inset: 0;
   z-index: 0;
-  opacity: .9;
   pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0, 210, 255, .09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 210, 255, .09) 1px, transparent 1px);
+  background-size: 30px 30px;
+  animation: grid-fade 7s ease-in-out infinite alternate;
 }
-.diag-a { top: -8vmax; animation: drift-a 14s ease-in-out infinite alternate; }
-.diag-b {
-  top: 52vmax;
-  background: linear-gradient(135deg, #00e5ff 0%, #00b8d9 60%, #0a0e20 100%);
-  animation: drift-b 18s ease-in-out infinite alternate;
-}
-@keyframes drift-a { from { transform: rotate(-38deg) translateX(-3vmax); } to { transform: rotate(-34deg) translateX(4vmax); } }
-@keyframes drift-b { from { transform: rotate(-38deg) translateX(3vmax); } to { transform: rotate(-42deg) translateX(-4vmax); } }
+@keyframes grid-fade { from { opacity: .35; } to { opacity: .85; } }
 
 .screen {
   position: relative; z-index: 1;
@@ -98,7 +100,7 @@ body {
   100% { box-shadow: 0 0 0 0 rgba(255, 82, 82, 0); }
 }
 
-.subtitle { margin-top: 10px; color: #b9c0d4; font-size: 13px; }
+.subtitle { margin-top: 10px; color: rgba(255, 255, 255, 0.88); font-size: 13px; }
 
 /* --- Kartu error login (pesan asli server, bisa di-screenshot) --- */
 .err-card {
@@ -106,7 +108,7 @@ body {
   padding: 13px 14px;
   border-radius: 20px;
   border: 1px solid rgba(255, 82, 82, .55);
-  background: rgba(80, 16, 16, .55);
+  background: rgba(80, 16, 16, .75);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
@@ -131,7 +133,7 @@ body {
   padding: 16px;
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, .18);
-  background: linear-gradient(160deg, rgba(29, 47, 143, .55), rgba(22, 32, 94, .55));
+  background: linear-gradient(160deg, rgba(29, 47, 143, .78), rgba(22, 32, 94, .78));
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
@@ -139,20 +141,20 @@ body {
 .info-x {
   position: absolute; top: 8px; right: 10px;
   background: none; border: none;
-  color: #c6d2ff; font-size: 22px; line-height: 1;
+  color: rgba(255, 255, 255, 0.92); font-size: 22px; line-height: 1;
   cursor: pointer; padding: 4px;
 }
 .info-body { display: flex; gap: 12px; align-items: flex-start; }
-.info-body svg { width: 26px; height: 26px; color: #c6d2ff; flex: none; margin-top: 2px; }
+.info-body svg { width: 26px; height: 26px; color: rgba(255, 255, 255, 0.92); flex: none; margin-top: 2px; }
 .info-title { font-size: 14.5px; font-weight: 800; }
-.info-text { margin-top: 6px; color: #c6d2ff; font-size: 12.5px; line-height: 1.55; }
+.info-text { margin-top: 6px; color: rgba(255, 255, 255, 0.92); font-size: 12.5px; line-height: 1.55; }
 .info-btn {
   display: block;
   margin: 14px auto 0;
   padding: 9px 18px;
   border: none;
   background: none;
-  color: #9db4ff;
+  color: rgba(255, 255, 255, 0.95);
   font-size: 13.5px; font-weight: 800;
   cursor: pointer;
 }
@@ -167,8 +169,8 @@ body {
   width: 100%;
   padding: 14px 15px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(13, 20, 42, .55);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   color: #00d2ff;
@@ -187,9 +189,9 @@ body {
 .service-btn svg { width: 22px; height: 22px; flex: none; }
 .service-btn:active { transform: scale(.97); box-shadow: 0 0 0 2px rgba(0, 210, 255, .5), 0 0 26px rgba(0, 210, 255, .35); }
 .service-btn .svc-name { flex: 1; }
-.service-btn .svc-state { font-size: 11.5px; font-weight: 600; color: #8f97ad; white-space: nowrap; }
+.service-btn .svc-state { font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.85); white-space: nowrap; }
 .service-btn.on { border-color: rgba(61, 220, 132, .6); }
-.service-btn.on .svc-state { color: #3ddc84; }
+.service-btn.on .svc-state { color: #6ff2a0; }
 .service-btn.connecting {
   border-color: #00d2ff;
   background: linear-gradient(110deg, #3d3d3d 30%, #1d5f73 50%, #3d3d3d 70%);
@@ -199,14 +201,14 @@ body {
 @keyframes sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes fade-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
 
-.hint { margin-top: 18px; color: #8f97ad; font-size: 12.5px; text-align: center; }
+.hint { margin-top: 18px; color: rgba(255, 255, 255, 0.85); font-size: 12.5px; text-align: center; }
 
 /* --- Pengaturan --- */
 .settings {
   padding: 16px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(13, 20, 42, .55);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
@@ -221,7 +223,7 @@ body {
 .settings label {
   display: block;
   margin-top: 14px;
-  color: #b9c0d4;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 12.5px;
 }
 .settings input {
@@ -252,20 +254,20 @@ body {
   cursor: pointer;
 }
 #saveConfig:active { transform: scale(.98); }
-.note { margin-top: 12px; color: #8f97ad; font-size: 11.5px; line-height: 1.6; }
+.note { margin-top: 12px; color: rgba(255, 255, 255, 0.85); font-size: 11.5px; line-height: 1.6; }
 .about {
   margin-top: 16px;
   padding: 16px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, .15);
-  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(13, 20, 42, .55);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
 }
-.about p { color: #b9c0d4; font-size: 12.5px; line-height: 1.6; margin-top: 8px; }
+.about p { color: rgba(255, 255, 255, 0.88); font-size: 12.5px; line-height: 1.6; margin-top: 8px; }
 .about p:first-child { margin-top: 0; color: #fff; font-size: 13.5px; }
-.foot { margin-top: 20px; color: #6d7590; font-size: 11.5px; text-align: center; letter-spacing: .4px; }
+.foot { margin-top: 20px; color: rgba(255, 255, 255, 0.75); font-size: 11.5px; text-align: center; letter-spacing: .4px; }
 
 /* --- Kartu akun --- */
 #acctList { display: flex; flex-direction: column; gap: 12px; }
@@ -274,8 +276,8 @@ body {
   gap: 12px;
   padding: 15px 14px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(13, 20, 42, .55);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
@@ -292,7 +294,7 @@ body {
 .acct-avatar svg { width: 26px; height: 26px; }
 .acct-mid { flex: 1; min-width: 0; }
 .acct-name { font-size: 15px; font-weight: 800; }
-.acct-sub { margin-top: 3px; font-size: 12.5px; color: #9aa1b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acct-sub { margin-top: 3px; font-size: 12.5px; color: rgba(255, 255, 255, 0.88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quota-bar {
   margin-top: 11px;
   height: 7px;
@@ -306,17 +308,18 @@ body {
   background: linear-gradient(90deg, #7d8bff, #aab4ff);
 }
 .quota-fill.low { background: linear-gradient(90deg, #00d2ff, #7df3ff); }
-.quota-text { margin-top: 7px; font-size: 12px; color: #c9cede; }
-.acct-note { margin-top: 9px; font-size: 12px; color: #8f97ad; line-height: 1.5; }
+.quota-text { margin-top: 7px; font-size: 12px; color: rgba(255, 255, 255, 0.92); }
+.acct-note { margin-top: 9px; font-size: 12px; color: rgba(255, 255, 255, 0.85); line-height: 1.5; }
 .acct-btn {
   margin-top: 11px;
   padding: 9px 16px;
   border-radius: 10px;
-  border: 1px solid rgba(0, 210, 255, .5);
-  background: rgba(0, 210, 255, .12);
+  border: 1px solid rgba(0, 210, 255, .7);
+  background: rgba(0, 210, 255, .2);
   color: #00d2ff;
   font-size: 12.5px; font-weight: 800;
   cursor: pointer;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .65);
 }
 .acct-btn.danger { border-color: rgba(255, 82, 82, .45); background: rgba(255, 82, 82, .08); color: #ff7070; }
 .acct-btn:active { transform: scale(.97); }
@@ -328,7 +331,7 @@ body {
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, .2);
   background: transparent;
-  color: #b9c0d4;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 12.5px; font-weight: 700;
   cursor: pointer;
 }
@@ -339,16 +342,16 @@ body {
   align-items: flex-start;
   padding: 12px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(13, 20, 42, .5);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
 }
-.bk-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none; background: #3ddc84; }
+.bk-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: none; background: #6ff2a0; }
 .bk-dot.fail { background: #ff5252; }
 .bk-mid { flex: 1; min-width: 0; }
 .bk-name { font-size: 13.5px; font-weight: 600; word-break: break-all; }
-.bk-meta { margin-top: 3px; font-size: 11.5px; color: #8f97ad; line-height: 1.5; }
+.bk-meta { margin-top: 3px; font-size: 11.5px; color: rgba(255, 255, 255, 0.85); line-height: 1.5; }
 
 /* --- FAB Tambah akun --- */
 .fab {
@@ -372,7 +375,7 @@ body {
   left: 0; right: 0; bottom: 0;
   z-index: 4;
   display: flex;
-  background: rgba(10, 14, 32, .55);
+  background: rgba(10, 14, 32, .78);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
   border-top: 1px solid rgba(255, 255, 255, .14);
@@ -386,7 +389,7 @@ body {
   gap: 3px;
   padding: 5px 0 2px;
   background: none; border: none;
-  color: #9aa1b5;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 11px; font-weight: 600;
   cursor: pointer;
 }
@@ -404,7 +407,7 @@ body {
   max-width: calc(100% - 48px);
   padding: 13px 18px;
   border-radius: 12px;
-  background: rgba(10, 14, 32, .8);
+  background: rgba(10, 14, 32, .92);
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
   border: 1px solid rgba(0, 210, 255, .5);
@@ -425,13 +428,42 @@ body {
 .fm {
   padding: 16px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(13, 20, 42, .55);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
 }
-.fm-stats { margin-top: 10px; font-size: 12.5px; color: #c9cede; font-weight: 700; }
+.fm-stats { margin-top: 10px; font-size: 12.5px; color: rgba(255, 255, 255, 0.92); font-weight: 700; }
+/* --- Sorting file v1.7 --- */
+.fm-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fm-sort label {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .65);
+}
+.fm-sort select {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(13, 20, 42, .85);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+.fm-sort select:focus { border-color: #00d2ff; }
+.fm-sort select option { background: #12172a; color: #fff; }
 .fm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .fm-tab {
   flex: 1 1 auto;
@@ -439,21 +471,21 @@ body {
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, .16);
   background: rgba(255, 255, 255, .06);
-  color: #b9c0d4;
+  color: rgba(255, 255, 255, 0.88);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
 .fm-tab.active { background: #00d2ff; color: #050511; border-color: #00d2ff; }
-.fm-tab.off { opacity: .45; }
-.fm-note { margin-top: 12px; color: #8f97ad; font-size: 12px; line-height: 1.5; }
+.fm-tab.off { opacity: .62; }
+.fm-note { margin-top: 12px; color: rgba(255, 255, 255, 0.85); font-size: 12px; line-height: 1.5; }
 .fm-crumb { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .fm-crumb button {
   background: none; border: none;
   color: #00d2ff; font-size: 12.5px; font-weight: 700;
   cursor: pointer; padding: 2px 0;
 }
-.fm-crumb span { color: #8f97ad; font-size: 12.5px; }
+.fm-crumb span { color: rgba(255, 255, 255, 0.85); font-size: 12.5px; }
 .fm-actions { display: flex; gap: 8px; margin-top: 12px; }
 .fm-actions button {
   flex: 1;
@@ -496,8 +528,8 @@ body {
   gap: 10px;
   padding: 11px 12px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, .14);
-  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(13, 20, 42, .5);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
   cursor: pointer;
@@ -507,14 +539,14 @@ body {
 .fm-ico svg { width: 22px; height: 22px; }
 .fm-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fm-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fm-meta { font-size: 11.5px; color: #8f97ad; }
+.fm-meta { font-size: 11.5px; color: rgba(255, 255, 255, 0.85); }
 .fm-del {
   flex: none;
   background: none; border: none;
   color: #ff7070; font-size: 12px; font-weight: 700;
   cursor: pointer; padding: 6px 2px;
 }
-.fm-empty { margin-top: 12px; color: #8f97ad; font-size: 12.5px; text-align: center; }
+.fm-empty { margin-top: 12px; color: rgba(255, 255, 255, 0.85); font-size: 12.5px; text-align: center; }
 
 .sheet {
   position: fixed;
@@ -524,7 +556,7 @@ body {
   margin: 0 auto;
   padding: 18px 20px 26px;
   border-radius: 20px 20px 0 0;
-  background: rgba(18, 23, 42, .72);
+  background: rgba(13, 18, 36, .88);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid rgba(255, 255, 255, .16);
@@ -547,9 +579,9 @@ body {
   cursor: pointer;
 }
 .sheet button.danger { border-color: rgba(255, 82, 82, .5); background: rgba(255, 82, 82, .1); color: #ff7070; }
-.sheet button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: #b9c0d4; }
+.sheet button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, 0.88); }
 /* --- Panduan (walk-through) v1.5 --- */
-.guide-links-label { margin-top: 16px; color: #8f97ad; font-size: 12px; text-align: center; }
+.guide-links-label { margin-top: 16px; color: rgba(255, 255, 255, 0.85); font-size: 12px; text-align: center; }
 .guide-links { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
 .guide-links button {
   padding: 8px 12px; border-radius: 9px;
@@ -560,7 +592,7 @@ body {
 }
 .settings .guide-links { justify-content: flex-start; }
 .guide-sheet { max-height: 84vh; overflow-y: auto; }
-.guide-sub { color: #b9c0d4; font-size: 12.5px; line-height: 1.55; }
+.guide-sub { color: rgba(255, 255, 255, 0.88); font-size: 12.5px; line-height: 1.55; }
 /* Langkah panduan dibuat lebih rapat (compact, v1.6). */
 .guide-steps { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .guide-steps li { display: flex; gap: 10px; align-items: flex-start; }
@@ -573,8 +605,8 @@ body {
   margin-top: 1px;
 }
 .gs-body { flex: 1; min-width: 0; }
-.gs-body > p { font-size: 13px; line-height: 1.5; color: #e6e9f2; }
-.guide-val-label { margin-top: 7px; font-size: 11px; color: #8f97ad; font-weight: 700; }
+.gs-body > p { font-size: 13px; line-height: 1.5; color: #ffffff; }
+.guide-val-label { margin-top: 7px; font-size: 11px; color: rgba(255, 255, 255, 0.85); font-weight: 700; }
 /* Kotak nilai (v1.6): blok full-width, teks TIDAK dipecah per huruf —
    nilai panjang digeser horizontal; tombol Salin di bawah kotak. */
 .guide-val {
@@ -610,11 +642,11 @@ body {
   border-radius: 9px;
   border: 1px solid rgba(125, 139, 255, .5);
   background: rgba(125, 139, 255, .12);
-  color: #aab4ff;
+  color: #d5dbff;
   font-size: 12px; font-weight: 700;
   cursor: pointer;
 }
-.guide-sha-label { margin-top: 12px; font-size: 12px; font-weight: 700; color: #b9c0d4; }
+.guide-sha-label { margin-top: 12px; font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.88); }
 .guide-sha {
   margin-top: 6px; padding: 9px 10px;
   border-radius: 9px;
@@ -631,7 +663,7 @@ body {
 .mono { font-family: monospace; font-size: 11px; overflow-wrap: break-word; }
 .guide-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .guide-actions #guideLogin { background: #00d2ff; color: #050511; border-color: #00d2ff; }
-.acct-btn.ghost { border-color: rgba(255, 255, 255, .2); background: transparent; color: #b9c0d4; margin-left: 8px; }
+.acct-btn.ghost { border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, 0.92); margin-left: 8px; }
 
 #destList, #addList { display: flex; flex-direction: column; gap: 8px; }
 

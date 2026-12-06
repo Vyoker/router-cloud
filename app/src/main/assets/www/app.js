@@ -693,7 +693,8 @@
         statsEl.hidden = true;
       }
     }
-    renderFmList(res.files || []);
+    fmLastFiles = res.files || [];
+    renderFmList(fmLastFiles);
   };
 
   // Dipanggil dari Kotlin (hasil createFolder/delete/upload/download/transfer).
@@ -750,7 +751,74 @@
     });
   }
 
+  // --- Sorting file v1.7 (pilihan tersimpan, default Nama A–Z) ---
+  var FM_SORT_KEY = "rc_fm_sort";
+  var fmSort = "name-asc";
+  try {
+    var savedSort = window.localStorage && localStorage.getItem(FM_SORT_KEY);
+    if (savedSort) fmSort = savedSort;
+  } catch (e) { /* abaikan */ }
+  var fmLastFiles = [];
+
+  function fmExt(name) {
+    var n = name || "";
+    var i = n.lastIndexOf(".");
+    return i >= 0 ? n.slice(i + 1).toLowerCase() : "";
+  }
+  function fmInList(list, ext) {
+    return (" " + list + " ").indexOf(" " + ext + " ") >= 0;
+  }
+  // Kelompok jenis file: Folder, Gambar, Video, Audio, Dokumen, Arsip, Lainnya.
+  function fmTypeGroup(f) {
+    if (f.type === "folder") return 0;
+    var ext = fmExt(f.name);
+    if (fmInList("jpg jpeg png gif webp bmp svg", ext)) return 1;
+    if (fmInList("mp4 mkv webm mov avi", ext)) return 2;
+    if (fmInList("mp3 wav ogg flac m4a", ext)) return 3;
+    if (fmInList("pdf doc docx xls xlsx ppt pptx txt md rtf csv", ext)) return 4;
+    if (fmInList("zip rar 7z tar gz bz2", ext)) return 5;
+    return 6;
+  }
+  function fmTime(f) {
+    if (!f.modified) return 0;
+    var t = new Date(f.modified).getTime();
+    return isNaN(t) ? 0 : t;
+  }
+  function fmCompareName(a, b) {
+    return (a.name || "").toLowerCase().localeCompare((b.name || "").toLowerCase());
+  }
+  function sortFmFiles(files) {
+    var arr = files.slice();
+    arr.sort(function (a, b) {
+      // Folder selalu di atas, lalu urut sesuai pilihan.
+      var folderFirst = (a.type === "folder" ? 0 : 1) - (b.type === "folder" ? 0 : 1);
+      if (folderFirst !== 0) return folderFirst;
+      if (fmSort === "name-desc") return fmCompareName(b, a);
+      if (fmSort === "type") {
+        var g = fmTypeGroup(a) - fmTypeGroup(b);
+        return g !== 0 ? g : fmCompareName(a, b);
+      }
+      if (fmSort === "size-desc") return (b.size || 0) - (a.size || 0);
+      if (fmSort === "size-asc") return (a.size || 0) - (b.size || 0);
+      if (fmSort === "date-desc") return fmTime(b) - fmTime(a);
+      if (fmSort === "date-asc") return fmTime(a) - fmTime(b);
+      return fmCompareName(a, b);
+    });
+    return arr;
+  }
+
+  var fmSortEl = document.getElementById("fmSort");
+  if (fmSortEl) {
+    fmSortEl.value = fmSort;
+    fmSortEl.addEventListener("change", function () {
+      fmSort = fmSortEl.value;
+      try { if (window.localStorage) localStorage.setItem(FM_SORT_KEY, fmSort); } catch (e) { /* abaikan */ }
+      renderFmList(fmLastFiles);
+    });
+  }
+
   function renderFmList(files) {
+    files = sortFmFiles(files);
     fmListEl.innerHTML = "";
     fmEmptyEl.hidden = files.length > 0;
     files.forEach(function (f) {
@@ -906,7 +974,7 @@
   // --- Animasi latar: grid bergerak + partikel melayang ---
   var canvas = document.getElementById("bg-canvas");
   var ctx = canvas.getContext("2d");
-  var W = 0, H = 0, dpr = 1, offset = 0;
+  var W = 0, H = 0, dpr = 1;
   var dots = [];
 
   function resize() {
@@ -929,14 +997,7 @@
 
   function frame() {
     ctx.clearRect(0, 0, W, H);
-    offset += 0.35;
-    var gap = 46;
-    ctx.strokeStyle = "rgba(0, 210, 255, 0.10)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (var x = (offset % gap) - gap; x < W; x += gap) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-    for (var y = (offset % gap) - gap; y < H; y += gap) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-    ctx.stroke();
+    // Grid kini CSS (.bg-grid di style.css) — canvas hanya partikel.
     for (var i = 0; i < dots.length; i++) {
       var d = dots[i];
       d.y -= d.s;
