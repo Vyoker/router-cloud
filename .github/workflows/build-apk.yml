@@ -1,19 +1,25 @@
-# Workflow v5 — BELUM AKTIF. File ini di root repo, Alfi copy ke
-# .github/workflows/build-apk.yml dari Termux (API tidak bisa tulis workflow):
+# Workflow v6 — DISIAPKAN untuk v1.9 (APK + AAB). File ini di root repo,
+# Alfi copy ke .github/workflows/build-apk.yml dari Termux saat v1.9 mulai
+# (API tidak bisa tulis workflow):
 #   cd ~/router-cloud
 #   git pull origin main
-#   cp build-apk.yml .github/workflows/build-apk.yml
-#   git rm build-apk.yml
+#   cp build-apk-v6.yml .github/workflows/build-apk.yml
+#   git rm build-apk-v6.yml
 #   git add .github/workflows/build-apk.yml
-#   git commit -m "Workflow v5: keystore dari secret + cetak SHA-1"
+#   git commit -m "Workflow v6: build APK + AAB"
 #   git push origin main
 #
-# Bedanya dari v4: bila secret KEYSTORE_BASE64 berisi keystore valid
+# Bedanya dari v5: sesudah Build Release APK, workflow juga menjalankan
+# `gradle bundleRelease` dan mengunggah AAB-nya sebagai artefak
+# `router-cloud-aab-release` (file app-release.aab, buat upload Play Store).
+# AAB ditandatangani keystore yang SAMA dengan APK (permanen dari secret
+# bila terisi, debug bila tidak) — tidak perlu setting signing baru.
+# Keystore permanen: bila secret KEYSTORE_BASE64 berisi keystore valid
 # (base64 hasil `base64 -w0`), keystore itu yang dipakai — SHA-1 jadi
 # STABIL, login Google jalan terus dan update APK tidak perlu uninstall.
-# Bila secret kosong / bukan base64 valid (kondisi sekarang), workflow
-# jatuh ke keystore debug baru seperti v4 dan build tetap hijau.
-name: Build Android APK Release
+# Bila secret kosong / bukan base64 valid, workflow jatuh ke keystore
+# debug baru seperti v4 dan build tetap hijau.
+name: Build Android APK + AAB Release
 
 permissions:
   contents: read
@@ -88,11 +94,25 @@ jobs:
           tail -n 40 /tmp/build.log
           exit $CODE
 
+      - name: Build Release AAB
+        run: |
+          set +e
+          gradle bundleRelease --no-daemon --stacktrace >> /tmp/build.log 2>&1
+          CODE=$?
+          tail -n 40 /tmp/build.log
+          exit $CODE
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: router-cloud-apk-release
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: router-cloud-aab-release
+          path: app/build/outputs/bundle/release/*.aab
 
       - name: Tulis error ke Issue (kalau build gagal)
         if: failure()
@@ -110,4 +130,4 @@ jobs:
             grep -E "Dependency '|requires libraries|minCompileSdk|minSdk|issue.*found" /tmp/build.log | head -n 20 || true
             echo '```'
           } > /tmp/issue-body.txt
-          gh issue create --title 'Log build APK gagal' --body-file /tmp/issue-body.txt
+          gh issue create --title 'Log build APK/AAB gagal' --body-file /tmp/issue-body.txt
