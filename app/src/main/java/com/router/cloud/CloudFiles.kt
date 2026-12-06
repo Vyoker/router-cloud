@@ -13,6 +13,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -54,6 +55,64 @@ import org.json.JSONObject
 class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAuthManager) {
 
     private val store = TokenStore(activity)
+
+    // ---------- Progres transfer v1.8 ----------
+    // Dilaporkan ke JS lewat progressListener (MainActivity meneruskan ke
+    // window.onTransferProgress). Di-throttle max 1x/200ms per id, kecuali
+    // status akhir (done/error) yang selalu dikirim.
+    // JSON: {"id","name","phase":"upload|download","done","total",
+    //        "status":"running|done|error","message"}; total -1 = tak diketahui.
+
+    var progressListener: ((String) -> Unit)? = null
+
+    private val progressLastAt = mutableMapOf<String, Long>()
+
+    private data class Prog(val id: String, val name: String)
+
+    private fun reportProgress(
+        id: String,
+        name: String,
+        phase: String,
+        done: Long,
+        total: Long,
+        status: String,
+        message: String = ""
+    ) {
+        val now = System.currentTimeMillis()
+        if (status == "running") {
+            val last = progressLastAt[id] ?: 0L
+            if (now - last < 200) return
+            progressLastAt[id] = now
+        } else {
+            progressLastAt.remove(id)
+        }
+        val json = JSONObject()
+            .put("id", id).put("name", name).put("phase", phase)
+            .put("done", done).put("total", total)
+            .put("status", status).put("message", message).toString()
+        try { progressListener?.invoke(json) } catch (e: Exception) { /* abaikan */ }
+    }
+
+    /** Salin stream dengan batas 50 MB + laporan progres (upload/download). */
+    private fun copyWithProgress(
+        input: InputStream,
+        out: OutputStream,
+        total: Long,
+        prog: Prog?,
+        phase: String,
+        maxBytes: Long = MAX_BYTES
+    ) {
+        val buf = ByteArray(32 * 1024)
+        var done = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            done += n
+            if (done > maxBytes) throw Exception("File terlalu besar (maks 50 MB).")
+            out.write(buf, 0, n)
+            if (prog != null) reportProgress(prog.id, prog.name, phase, done, total, "running")
+        }
+    }
 
     // ---------- API publik ----------
 
@@ -143,14 +202,100 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
 
     fun uploadFile(service: String, folderId: String, file: File, fileName: String, cb: (String) -> Unit) {
         Thread {
+            val prog = Prog("up_" + System.currentTimeMillis(), fileName)
             try {
-                uploadFileToService(service, folderId, file, fileName)
+                uploadFileToService(service, folderId, file, fileName, prog)
+                reportProgress(prog.id, fileName, "upload", file.length(), file.length(), "done", "Upload selesai: $fileName")
                 ui { cb(okJson("Upload selesai: $fileName")) }
             } catch (e: Exception) {
                 Log.e(TAG, "uploadFile $service gagal: ${e.message}")
+                reportProgress(prog.id, fileName, "upload", 0, file.length(), "error", e.message ?: "Gagal.")
                 ui { cb(errJson(e, driveCode(service, e))) }
             }
         }.start()
+    }
+
+    /**
+     * Ganti nama file v1.8. Google Drive: PATCH files/{id} {"name":...}.
+     * Dropbox: move_v2 dari path lama ke path baru di folder yang sama.
+     * MediaFire: file/update.php (quick_key + filename — parameter resmi
+     * "filename", bukan "file_name") / folder/update.php (folder_key +
+     * foldername). Telegram: file di server TIDAK bisa diganti nama —
+     * hanya nama tampilan di index lokal yang diubah (dijelaskan di pesan).
+     */
+    fun renameFile(service: String, id: String, newName: String, isFolder: Boolean, cb: (String) -> Unit) {
+        Thread {
+            try {
+                val msg = when (service) {
+                    "Google Drive" -> {
+                        val token = validTokenBlocking("Google Drive")
+                            ?: throw Exception("Token Google Drive habis, login ulang.")
+                        patchJson(
+                            "$DRIVE_FILES/${enc(id)}",
+                            token,
+                            JSONObject().put("name", newName).toString()
+                        )
+                        "Nama diubah menjadi \"$newName\"."
+                    }
+                    "Dropbox" -> {
+                        val token = validTokenBlocking("Dropbox")
+                            ?: throw Exception("Token Dropbox habis, login ulang.")
+                        val parent = id.substringBeforeLast("/", "")
+                        val toPath = if (parent.isEmpty()) "/$newName" else "$parent/$newName"
+                        postJson(
+                            "$DBX_API/2/files/move_v2",
+                            token,
+                            JSONObject().put("from_path", id).put("to_path", toPath)
+                                .put("autorename", false).toString()
+                        )
+                        "Nama diubah menjadi \"$newName\"."
+                    }
+                    "MediaFire" -> {
+                        val token = mfToken()
+                        if (isFolder) {
+                            val res = postForm(
+                                "$MF_API/1.5/folder/update.php",
+                                "session_token=${enc(token)}&folder_key=${enc(id)}" +
+                                    "&foldername=${enc(newName)}&response_format=json"
+                            )
+                            mfCheck(JSONObject(res))
+                        } else {
+                            val res = postForm(
+                                "$MF_API/1.5/file/update.php",
+                                "session_token=${enc(token)}&quick_key=${enc(id)}" +
+                                    "&filename=${enc(newName)}&response_format=json"
+                            )
+                            mfCheck(JSONObject(res))
+                        }
+                        "Nama diubah menjadi \"$newName\"."
+                    }
+                    "Telegram" -> {
+                        renameTelegramDisplay(id, newName)
+                        "Nama tampilan diubah menjadi \"$newName\" (hanya di aplikasi — file di server Telegram tidak bisa diganti nama)."
+                    }
+                    else -> throw Exception("Layanan tidak dikenal: $service")
+                }
+                ui { cb(okJson(msg)) }
+            } catch (e: Exception) {
+                Log.e(TAG, "renameFile $service gagal: ${e.message}")
+                ui { cb(errJson(e, driveCode(service, e))) }
+            }
+        }.start()
+    }
+
+    /** Ubah nama tampilan entri Telegram di index lokal (+ cadangan). */
+    private fun renameTelegramDisplay(fileId: String, newName: String) {
+        val idx = telegramIndex()
+        var found = false
+        for (i in 0 until idx.length()) {
+            val e = idx.getJSONObject(i)
+            if (e.optString("file_id") == fileId) {
+                e.put("name", newName)
+                found = true
+            }
+        }
+        if (!found) throw Exception("File Telegram tidak ditemukan di daftar.")
+        saveTelegramIndex(idx)
     }
 
     /**
@@ -227,15 +372,19 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     ) {
         Thread {
             val cache = File(activity.cacheDir, "transfer_${System.currentTimeMillis()}")
+            val prog = Prog("tr_" + System.currentTimeMillis(), srcName)
             try {
-                downloadToFile(srcService, srcId, cache)
-                uploadFileToService(dstService, "", cache, srcName)
-                if (move) deleteSource(srcService, srcId)
+                downloadToFile(srcService, srcId, cache, prog)
+                reportProgress(prog.id, srcName, "download", cache.length(), cache.length(), "done")
+                uploadFileToService(dstService, "", cache, srcName, prog)
                 val msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
+                reportProgress(prog.id, srcName, "upload", cache.length(), cache.length(), "done", msg)
+                if (move) deleteSource(srcService, srcId)
                 logTransfer(srcName, srcService, dstService, move, true, msg)
                 ui { cb(okJson(msg)) }
             } catch (e: Exception) {
                 Log.e(TAG, "transferFile gagal: ${e.message}")
+                reportProgress(prog.id, srcName, "transfer", 0, 0, "error", e.message ?: "Gagal.")
                 logTransfer(srcName, srcService, dstService, move, false, e.message ?: "Gagal.")
                 ui { cb(errJson(e, driveCode(srcService, e))) }
             } finally {
@@ -541,17 +690,17 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
 
     // ---------- Upload per layanan ----------
 
-    private fun uploadFileToService(service: String, folderId: String, file: File, fileName: String) {
+    private fun uploadFileToService(service: String, folderId: String, file: File, fileName: String, prog: Prog? = null) {
         when (service) {
-            "Google Drive" -> uploadDrive(file, fileName, folderId)
-            "Dropbox" -> uploadDropbox(file, fileName, folderId)
-            "MediaFire" -> uploadMediaFire(file, fileName, folderId)
-            "Telegram" -> uploadTelegram(file, fileName)
+            "Google Drive" -> uploadDrive(file, fileName, folderId, prog)
+            "Dropbox" -> uploadDropbox(file, fileName, folderId, prog)
+            "MediaFire" -> uploadMediaFire(file, fileName, folderId, prog)
+            "Telegram" -> uploadTelegram(file, fileName, prog)
             else -> throw Exception("Layanan tidak dikenal: $service")
         }
     }
 
-    private fun uploadDrive(file: File, fileName: String, folderId: String) {
+    private fun uploadDrive(file: File, fileName: String, folderId: String, prog: Prog? = null) {
         val token = validTokenBlocking("Google Drive")
             ?: throw Exception("Token Google Drive habis, login ulang.")
         val boundary = "routercloud_${System.currentTimeMillis()}"
@@ -573,14 +722,14 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             w.write(meta)
             w.write("\r\n--$boundary\r\nContent-Type: ${guessMime(fileName)}\r\n\r\n")
             w.flush()
-            FileInputStream(file).use { it.copyTo(out) }
+            FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") }
             w.write("\r\n--$boundary--\r\n")
             w.flush()
         }
         readResponse(conn)
     }
 
-    private fun uploadDropbox(file: File, fileName: String, folderPath: String) {
+    private fun uploadDropbox(file: File, fileName: String, folderPath: String, prog: Prog? = null) {
         val token = validTokenBlocking("Dropbox")
             ?: throw Exception("Token Dropbox habis, login ulang.")
         val arg = JSONObject()
@@ -596,11 +745,11 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             setRequestProperty("Content-Type", "application/octet-stream")
             setChunkedStreamingMode(64 * 1024)
         }
-        conn.outputStream.use { out -> FileInputStream(file).use { it.copyTo(out) } }
+        conn.outputStream.use { out -> FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") } }
         readResponse(conn)
     }
 
-    private fun uploadMediaFire(file: File, fileName: String, folderKey: String) {
+    private fun uploadMediaFire(file: File, fileName: String, folderKey: String, prog: Prog? = null) {
         val token = mfToken()
         // 1. upload/check -> uploadkey
         val checkParams = StringBuilder(
@@ -626,7 +775,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             setRequestProperty("x-filetype", guessMime(fileName))
             setFixedLengthStreamingMode(file.length())
         }
-        conn.outputStream.use { out -> FileInputStream(file).use { it.copyTo(out) } }
+        conn.outputStream.use { out -> FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") } }
         mfCheck(JSONObject(readResponse(conn)))
         // 3. upload/poll_upload -> quickkey
         var quickKey = ""
@@ -647,7 +796,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }
     }
 
-    private fun uploadTelegram(file: File, fileName: String) {
+    private fun uploadTelegram(file: File, fileName: String, prog: Prog? = null) {
         val bot = store.getConfig("telegram_bot_token")
         if (bot.isBlank()) throw Exception("Isi dulu Bot Token Telegram di Pengaturan.")
         val chatId = ensureTelegramChatId(bot)
@@ -666,7 +815,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             w.write(chatId)
             w.write("\r\n--$boundary\r\nContent-Disposition: form-data; name=\"document\"; filename=\"$fileName\"\r\nContent-Type: ${guessMime(fileName)}\r\n\r\n")
             w.flush()
-            FileInputStream(file).use { it.copyTo(out) }
+            FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") }
             w.write("\r\n--$boundary--\r\n")
             w.flush()
         }
@@ -690,12 +839,12 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
 
     // ---------- Download ke file cache (untuk pindah antar cloud) ----------
 
-    private fun downloadToFile(service: String, id: String, out: File) {
+    private fun downloadToFile(service: String, id: String, out: File, prog: Prog? = null) {
         when (service) {
             "Google Drive" -> {
                 val token = validTokenBlocking("Google Drive")
                     ?: throw Exception("Token Google Drive habis, login ulang.")
-                streamToFile(openGet("$DRIVE_FILES/${enc(id)}?alt=media", token), out)
+                streamToFile(openGet("$DRIVE_FILES/${enc(id)}?alt=media", token), out, prog)
             }
             "Dropbox" -> {
                 val token = validTokenBlocking("Dropbox")
@@ -707,11 +856,11 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                     setRequestProperty("Authorization", "Bearer $token")
                     setRequestProperty("Dropbox-API-Arg", JSONObject().put("path", id).toString())
                 }
-                streamToFile(conn, out)
+                streamToFile(conn, out, prog)
             }
             "MediaFire" -> {
                 val link = mediaFireDownloadLink(id)
-                streamToFile(openGet(link, null), out)
+                streamToFile(openGet(link, null), out, prog)
             }
             "Telegram" -> {
                 val bot = store.getConfig("telegram_bot_token")
@@ -721,7 +870,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 if (!obj.optBoolean("ok", false)) throw Exception("Telegram: file tidak ditemukan.")
                 val path = obj.getJSONObject("result").optString("file_path", "")
                 if (path.isBlank()) throw Exception("Telegram: file_path kosong.")
-                streamToFile(openGet("https://api.telegram.org/file/bot$bot/$path", null), out)
+                streamToFile(openGet("https://api.telegram.org/file/bot$bot/$path", null), out, prog)
             }
             else -> throw Exception("Layanan tidak dikenal: $service")
         }
@@ -999,6 +1148,19 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         return readResponse(conn)
     }
 
+    private fun patchJson(url: String, bearer: String, json: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PATCH"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $bearer")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(json) }
+        return readResponse(conn)
+    }
+
     private fun delete(url: String, bearer: String?): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "DELETE"
@@ -1021,25 +1183,17 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
     }
 
-    private fun streamToFile(conn: HttpURLConnection, out: File) {
+    private fun streamToFile(conn: HttpURLConnection, out: File, prog: Prog? = null) {
         val code = conn.responseCode
         if (code !in 200..299) {
             val err = readText(conn.errorStream)
             throw Exception("HTTP $code: ${err.take(200)}")
         }
-        conn.inputStream.use { input -> copyCapped(input, out) }
-    }
-
-    private fun copyCapped(input: InputStream, out: File, maxBytes: Long = MAX_BYTES) {
-        FileOutputStream(out).use { output ->
-            val buf = ByteArray(32 * 1024)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > maxBytes) throw Exception("File terlalu besar (maks 50 MB).")
-                output.write(buf, 0, n)
+        // Content-Length bisa -1 (chunked) — progres tetap jalan tanpa persen.
+        val total = conn.contentLengthLong
+        conn.inputStream.use { input ->
+            FileOutputStream(out).use { output ->
+                copyWithProgress(input, output, total, prog, "download")
             }
         }
     }

@@ -106,6 +106,10 @@
             <option value="date-asc">Tanggal terlama</option>
           </select>
         </div>
+        <div class="fm-search">
+          <input id="fmSearch" type="search" placeholder="Cari file..." autocomplete="off">
+          <button id="fmSearchClear" type="button" hidden aria-label="Hapus pencarian">&times;</button>
+        </div>
         <p class="fm-stats" id="fmStats" hidden></p>
         <div class="fm-crumb" id="fmCrumb"></div>
         <div class="fm-actions">
@@ -177,16 +181,18 @@
       </details>
 
       <div class="about">
-        <p><b>Router Cloud v1.7</b></p>
+        <p><b>Router Cloud v1.8</b></p>
         <p>Hubungkan Google Drive, Dropbox, MediaFire, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
         <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
         <p>Daftar file Telegram dicadangkan otomatis ke Documents/RouterCloud, jadi tidak hilang saat update aplikasi.</p>
         <p>Ketuk layanan yang belum terhubung untuk melihat panduan cara isi kredensialnya.</p>
       </div>
 
-      <footer class="foot">WebView v1.7 &middot; Grid + sorting + splash VyokerDEV</footer>
+      <footer class="foot">WebView v1.8 &middot; Splash mp4 + cari + rename + progres</footer>
     </section>
   </main>
+
+  <div id="transferPanel" hidden></div>
 
   <button class="fab" id="fabAdd" type="button" hidden>+ Tambah akun</button>
 
@@ -216,10 +222,19 @@
   <div class="sheet" id="fileSheet" hidden>
     <p class="sheet-title" id="sheetName"></p>
     <button type="button" data-act="download">Download</button>
+    <button type="button" data-act="rename">Ganti nama</button>
     <button type="button" data-act="move">Pindah ke...</button>
     <button type="button" data-act="copy">Salin ke...</button>
     <button type="button" data-act="delete" class="danger">Hapus</button>
     <button type="button" data-act="cancel" class="ghost">Batal</button>
+  </div>
+
+  <div class="sheet" id="renameSheet" hidden>
+    <p class="sheet-title">Ganti nama file</p>
+    <p class="note" id="renameOld" style="margin-top:0"></p>
+    <input id="renameInput" type="text" autocomplete="off" placeholder="Nama baru">
+    <button type="button" id="renameSave">Simpan nama baru</button>
+    <button type="button" id="renameCancel" class="ghost">Batal</button>
   </div>
 
   <div class="sheet" id="destSheet" hidden>

@@ -42,6 +42,10 @@ class MainActivity : AppCompatActivity() {
 
         oauthManager = OAuthManager(this)
         cloudFiles = CloudFiles(this, oauthManager)
+        // v1.8: progres upload/download/pindah diteruskan ke panel di WebView.
+        cloudFiles.progressListener = { json ->
+            js("window.onTransferProgress('" + b64(json) + "')")
+        }
         // v1.6: pulihkan daftar file Telegram dari cadangan di Documents
         // bila index lokal kosong (mis. habis uninstall saat update APK).
         Thread {
@@ -142,6 +146,8 @@ class MainActivity : AppCompatActivity() {
         JSONObject().put("ok", false).put("error", msg).toString()
 
     /** Download file ke folder Downloads lewat DownloadManager. */
+    private val activeDownloads = mutableMapOf<Long, String>()
+
     private fun enqueueDownload(url: String, authHeader: String, fileName: String) {
         try {
             val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
@@ -153,11 +159,67 @@ class MainActivity : AppCompatActivity() {
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
             if (authHeader.isNotBlank()) req.addRequestHeader("Authorization", authHeader)
-            dm.enqueue(req)
+            val id = dm.enqueue(req)
+            activeDownloads[id] = fileName
+            pollDownloadProgress(id, fileName)
         } catch (e: Exception) {
             Toast.makeText(this, "Download gagal: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
+
+    /** Poll DownloadManager tiap 500ms sampai unduhan selesai/gagal (v1.8). */
+    private fun pollDownloadProgress(id: Long, fileName: String) {
+        Thread {
+            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            val pid = "dl_$id"
+            while (true) {
+                var done = 0L
+                var total = -1L
+                var status = DownloadManager.STATUS_RUNNING
+                var gone = false
+                try {
+                    dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+                        if (c.moveToFirst()) {
+                            done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                            status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        } else {
+                            gone = true
+                        }
+                    }
+                } catch (e: Exception) {
+                    activeDownloads.remove(id)
+                    return@Thread
+                }
+                if (gone) {
+                    js("window.onTransferProgress('" + b64(progressJson(pid, fileName, "download", done, total, "error", "Download dibatalkan.")) + "')")
+                    activeDownloads.remove(id)
+                    return@Thread
+                }
+                when (status) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        js("window.onTransferProgress('" + b64(progressJson(pid, fileName, "download", done, total, "done", "Download selesai: $fileName")) + "')")
+                        activeDownloads.remove(id)
+                        return@Thread
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        js("window.onTransferProgress('" + b64(progressJson(pid, fileName, "download", done, total, "error", "Download gagal.")) + "')")
+                        activeDownloads.remove(id)
+                        return@Thread
+                    }
+                    else -> {
+                        js("window.onTransferProgress('" + b64(progressJson(pid, fileName, "download", done, total, "running")) + "')")
+                    }
+                }
+                try { Thread.sleep(500) } catch (e: Exception) { return@Thread }
+            }
+        }.start()
+    }
+
+    private fun progressJson(id: String, name: String, phase: String, done: Long, total: Long, status: String, message: String = ""): String =
+        JSONObject().put("id", id).put("name", name).put("phase", phase)
+            .put("done", done).put("total", total)
+            .put("status", status).put("message", message).toString()
 
     private fun queryDisplayName(uri: Uri): String? {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -327,6 +389,13 @@ class MainActivity : AppCompatActivity() {
             pendingUploadService = service
             pendingUploadFolder = folderId
             runOnUiThread { pickFileLauncher.launch("*/*") }
+        }
+
+        @JavascriptInterface
+        fun renameFile(service: String, id: String, newName: String, isFolder: Boolean) {
+            cloudFiles.renameFile(service, id, newName, isFolder) { json ->
+                js("window.onFilesOp('" + b64(json) + "')")
+            }
         }
 
         @JavascriptInterface

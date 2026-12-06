@@ -464,6 +464,72 @@ body {
 }
 .fm-sort select:focus { border-color: #00d2ff; }
 .fm-sort select option { background: #12172a; color: #fff; }
+/* --- Pencarian file v1.8 --- */
+.fm-search { display: flex; gap: 8px; margin-top: 10px; }
+.fm-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .07);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+.fm-search input:focus { border-color: #00d2ff; }
+.fm-search input::placeholder { color: rgba(255, 255, 255, 0.6); }
+.fm-search button {
+  flex: none;
+  width: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .07);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 18px;
+  cursor: pointer;
+}
+/* --- Rename v1.8 --- */
+#renameInput {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(255, 255, 255, .07);
+  color: #fff;
+  font-size: 13.5px;
+  outline: none;
+}
+#renameInput:focus { border-color: #00d2ff; }
+/* --- Panel progres transfer v1.8 --- */
+#transferPanel {
+  position: fixed;
+  left: 12px; right: 12px; bottom: 76px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.tp-row {
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 210, 255, .45);
+  background: rgba(10, 14, 32, .94);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.tp-row.tp-done { border-color: rgba(61, 220, 132, .55); }
+.tp-row.tp-error { border-color: rgba(255, 82, 82, .55); }
+.tp-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-meta { margin-top: 3px; font-size: 11.5px; color: rgba(255, 255, 255, 0.85); }
+.tp-bar { margin-top: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.tp-fill { height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #00d2ff, #7df3ff); transition: width .2s ease; }
+.tp-fill.indet { width: 40% !important; animation: tp-slide 1.2s ease-in-out infinite alternate; }
+@keyframes tp-slide { from { margin-left: 0; } to { margin-left: 60%; } }
+.tp-done .tp-fill { background: linear-gradient(90deg, #3ddc84, #6ff2a0); }
+.tp-error .tp-fill { background: linear-gradient(90deg, #ff5252, #ff8a8a); }
 .fm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .fm-tab {
   flex: 1 1 auto;

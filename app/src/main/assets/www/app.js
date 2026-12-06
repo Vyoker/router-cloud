@@ -733,7 +733,7 @@
     var root = document.createElement("button");
     root.type = "button";
     root.textContent = fmService || "Semua File";
-    root.addEventListener("click", function () { fmFolder = ""; fmStack = []; fmLoad(); });
+    root.addEventListener("click", function () { fmResetSearch(); fmFolder = ""; fmStack = []; fmLoad(); });
     fmCrumbEl.appendChild(root);
     fmStack.forEach(function (cr, i) {
       var sep = document.createElement("span");
@@ -743,6 +743,7 @@
       b.type = "button";
       b.textContent = cr.name;
       b.addEventListener("click", function () {
+        fmResetSearch();
         fmStack = fmStack.slice(0, i + 1);
         fmFolder = cr.id;
         fmLoad();
@@ -817,10 +818,38 @@
     });
   }
 
+  // --- Pencarian file v1.8 (filter nama di folder yang sedang dibuka) ---
+  var fmQuery = "";
+  var fmSearchEl = document.getElementById("fmSearch");
+  var fmSearchClearEl = document.getElementById("fmSearchClear");
+  function fmResetSearch() {
+    fmQuery = "";
+    if (fmSearchEl) fmSearchEl.value = "";
+    if (fmSearchClearEl) fmSearchClearEl.hidden = true;
+  }
+  if (fmSearchEl) {
+    fmSearchEl.addEventListener("input", function () {
+      fmQuery = fmSearchEl.value.trim().toLowerCase();
+      if (fmSearchClearEl) fmSearchClearEl.hidden = !fmSearchEl.value;
+      renderFmList(fmLastFiles);
+    });
+  }
+  if (fmSearchClearEl) {
+    fmSearchClearEl.addEventListener("click", function () {
+      fmResetSearch();
+      renderFmList(fmLastFiles);
+      if (fmSearchEl) fmSearchEl.focus();
+    });
+  }
+
   function renderFmList(files) {
     files = sortFmFiles(files);
+    if (fmQuery) {
+      files = files.filter(function (f) { return (f.name || "").toLowerCase().indexOf(fmQuery) >= 0; });
+    }
     fmListEl.innerHTML = "";
     fmEmptyEl.hidden = files.length > 0;
+    fmEmptyEl.textContent = fmQuery ? "Tidak ada file yang cocok." : "Belum ada file di sini.";
     files.forEach(function (f) {
       var li = document.createElement("li");
       li.className = "fm-row";
@@ -861,6 +890,7 @@
         });
         li.appendChild(del);
         li.addEventListener("click", function () {
+          fmResetSearch();
           fmStack.push({ id: f.id, name: f.name });
           fmFolder = f.id;
           fmLoad();
@@ -881,6 +911,7 @@
     destSheetEl.hidden = true;
     addSheetEl.hidden = true;
     document.getElementById("guideSheet").hidden = true;
+    document.getElementById("renameSheet").hidden = true;
   }
 
   document.querySelectorAll(".fm-tab").forEach(function (btn) {
@@ -894,6 +925,7 @@
       fmFolder = "";
       fmStack = [];
       fmSelected = null;
+      fmResetSearch();
       document.querySelectorAll(".fm-tab").forEach(function (b) {
         b.classList.toggle("active", b === btn);
       });
@@ -930,6 +962,8 @@
       if (act === "download") {
         showToast("Mengunduh " + fmSelected.name + "...");
         try { window.Android.downloadFile(fmService, fmSelected.id, fmSelected.name); } catch (e) { /* abaikan */ }
+      } else if (act === "rename") {
+        openRenameSheet();
       } else if (act === "move" || act === "copy") {
         fmMoveMode = act;
         openDestSheet(act === "move" ? "Pindah ke layanan:" : "Salin ke layanan:");
@@ -939,6 +973,32 @@
         }
       }
     });
+  });
+
+  // --- Ganti nama file v1.8 ---
+  var renameSheetEl = document.getElementById("renameSheet");
+  var renameInputEl = document.getElementById("renameInput");
+  function openRenameSheet() {
+    if (!fmSelected) return;
+    document.getElementById("renameOld").textContent = fmSelected.name;
+    renameInputEl.value = fmSelected.name;
+    renameSheetEl.hidden = false;
+    setTimeout(function () { renameInputEl.focus(); renameInputEl.select(); }, 50);
+  }
+  document.getElementById("renameSave").addEventListener("click", function () {
+    if (!fmSelected) { renameSheetEl.hidden = true; return; }
+    var name = renameInputEl.value.trim();
+    if (!name) { showToast("Isi nama baru."); return; }
+    if (/[/\\]/.test(name)) { showToast("Nama file tidak boleh mengandung / atau \\."); return; }
+    if (name === fmSelected.name) { renameSheetEl.hidden = true; return; }
+    renameSheetEl.hidden = true;
+    if (fmService === "Telegram") {
+      showToast("Nama tampilan Telegram diubah (file di server tidak bisa diganti nama).");
+    }
+    try { window.Android.renameFile(fmService, fmSelected.id, name, false); } catch (e) { /* abaikan */ }
+  });
+  document.getElementById("renameCancel").addEventListener("click", function () {
+    renameSheetEl.hidden = true;
   });
 
   function openDestSheet(title) {
@@ -970,6 +1030,66 @@
 
   fmRefreshTabs();
   refreshHomeServices();
+
+  // --- Panel progres transfer v1.8 ---
+  // Dipanggil dari Kotlin (CloudFiles + DownloadManager) sebagai
+  // Base64(JSON): {id, name, phase, done, total, status, message}.
+  var tpPanelEl = document.getElementById("transferPanel");
+  var tpRows = {};
+  function tpSize(n) { return n ? fmtSize(n) : "0 B"; }
+  function tpPhaseLabel(p, st) {
+    if (st === "done") return "Selesai";
+    if (st === "error") return "Gagal";
+    if (p === "upload") return "Mengunggah...";
+    if (p === "download") return "Mengunduh...";
+    return "Transfer...";
+  }
+  window.onTransferProgress = function (b64) {
+    var res = fmB64ToJson(b64);
+    if (!res.id) return;
+    var row = tpRows[res.id];
+    if (!row) {
+      var el = document.createElement("div");
+      el.className = "tp-row";
+      var nm = document.createElement("p");
+      nm.className = "tp-name";
+      nm.textContent = res.name || "File";
+      var meta = document.createElement("p");
+      meta.className = "tp-meta";
+      var bar = document.createElement("div");
+      bar.className = "tp-bar";
+      var fill = document.createElement("div");
+      fill.className = "tp-fill";
+      bar.appendChild(fill);
+      el.appendChild(nm);
+      el.appendChild(meta);
+      el.appendChild(bar);
+      tpPanelEl.appendChild(el);
+      row = { el: el, metaEl: meta, fillEl: fill };
+      tpRows[res.id] = row;
+      tpPanelEl.hidden = false;
+    }
+    var pct = (res.total > 0) ? Math.min(100, Math.round(res.done / res.total * 100)) : -1;
+    row.fillEl.style.width = pct >= 0 ? pct + "%" : "100%";
+    row.fillEl.classList.toggle("indet", pct < 0 && res.status === "running");
+    var meta = tpPhaseLabel(res.phase, res.status);
+    if (res.status === "running") {
+      meta += " " + tpSize(res.done) + (res.total > 0 ? " dari " + tpSize(res.total) + " (" + pct + "%)" : "");
+    } else if (res.message) {
+      meta += (res.status === "done" ? " — " : ": ") + res.message;
+    }
+    row.metaEl.textContent = meta;
+    if (res.status === "done" || res.status === "error") {
+      row.el.classList.add(res.status === "done" ? "tp-done" : "tp-error");
+      var id = res.id;
+      var wait = res.status === "done" ? 3000 : 5000;
+      setTimeout(function () {
+        var r = tpRows[id];
+        if (r) { r.el.remove(); delete tpRows[id]; }
+        if (tpPanelEl.children.length === 0) tpPanelEl.hidden = true;
+      }, wait);
+    }
+  };
 
   // --- Animasi latar: grid bergerak + partikel melayang ---
   var canvas = document.getElementById("bg-canvas");
