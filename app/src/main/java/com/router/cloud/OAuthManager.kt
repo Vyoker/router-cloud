@@ -13,10 +13,14 @@ import java.net.URLEncoder
 import org.json.JSONObject
 
 /**
- * Mesin OAuth2 + PKCE untuk Google Drive dan Dropbox (Custom Tabs —
+ * Mesin OAuth2 + PKCE untuk Google Drive, Dropbox, dan Box (Custom Tabs —
  * JANGAN WebView, Google menolak login dari WebView),
- * plus verifikasi token Telegram (Bot API) dan MediaFire (session token
- * dari MF.login). Token disimpan terenkripsi lewat TokenStore.
+ * plus verifikasi token Telegram (Bot API). Token disimpan terenkripsi
+ * lewat TokenStore.
+ *
+ * Box (v1.9): tukar kode butuh client_secret — berbeda dari Dropbox
+ * yang PKCE-only. Refresh token Box ikut dirotasi server (token baru
+ * tiap refresh), jadi selalu simpan refresh token balasan.
  *
  * Semua callback (Boolean sukses, String pesan) dipanggil di UI thread.
  */
@@ -36,10 +40,8 @@ class OAuthManager(private val activity: AppCompatActivity) {
             val keys = listOf(
                 "google_client_id",
                 "dropbox_client_id",
-                "mediafire_api_id",
-                "mediafire_api_key",
-                "mediafire_email",
-                "mediafire_password",
+                "box_client_id",
+                "box_client_secret",
                 "telegram_bot_token"
             )
             for (k in keys) {
@@ -54,10 +56,8 @@ class OAuthManager(private val activity: AppCompatActivity) {
         return when (service) {
             "Google Drive" -> store.getConfig("google_client_id").isNotBlank()
             "Dropbox" -> store.getConfig("dropbox_client_id").isNotBlank()
-            "MediaFire" -> store.getConfig("mediafire_api_id").isNotBlank() &&
-                store.getConfig("mediafire_api_key").isNotBlank() &&
-                store.getConfig("mediafire_email").isNotBlank() &&
-                store.getConfig("mediafire_password").isNotBlank()
+            "Box" -> store.getConfig("box_client_id").isNotBlank() &&
+                store.getConfig("box_client_secret").isNotBlank()
             "Telegram" -> store.getConfig("telegram_bot_token").isNotBlank()
             else -> false
         }
@@ -67,28 +67,28 @@ class OAuthManager(private val activity: AppCompatActivity) {
         return when (service) {
             "Google Drive" -> "Client ID Google"
             "Dropbox" -> "App Key Dropbox"
-            "MediaFire" -> "App ID + API Key + Email + Password MediaFire"
+            "Box" -> "Client ID + Client Secret Box"
             "Telegram" -> "Bot Token Telegram"
             else -> "pengaturan"
         }
     }
 
     fun connectedServices(): List<String> {
-        return listOf("Google Drive", "Dropbox", "MediaFire", "Telegram")
+        return listOf("Google Drive", "Dropbox", "Box", "Telegram")
             .filter { store.hasToken(it) && !store.isExpired(it) }
     }
 
-    // ---------- OAuth2 PKCE: Google Drive & Dropbox ----------
+    // ---------- OAuth2 PKCE: Google Drive, Dropbox & Box ----------
 
     fun startAuth(service: String, onError: (String) -> Unit) {
-        if (service != "Google Drive" && service != "Dropbox") {
+        if (service != "Google Drive" && service != "Dropbox" && service != "Box") {
             onError("Layanan $service tidak memakai OAuth2 di sini.")
             return
         }
-        val clientId = if (service == "Google Drive") {
-            store.getConfig("google_client_id")
-        } else {
-            store.getConfig("dropbox_client_id")
+        val clientId = when (service) {
+            "Google Drive" -> store.getConfig("google_client_id")
+            "Dropbox" -> store.getConfig("dropbox_client_id")
+            else -> store.getConfig("box_client_id")
         }
         if (clientId.isBlank()) {
             onError("Isi dulu ${missingConfigLabel(service)} di Pengaturan.")
@@ -112,7 +112,7 @@ class OAuthManager(private val activity: AppCompatActivity) {
             params["state"] = state
             params["access_type"] = "offline"
             params["prompt"] = "consent"
-        } else {
+        } else if (service == "Dropbox") {
             params["client_id"] = clientId
             params["redirect_uri"] = OAuthConfig.REDIRECT_URI
             params["response_type"] = "code"
@@ -120,11 +120,20 @@ class OAuthManager(private val activity: AppCompatActivity) {
             params["code_challenge_method"] = "S256"
             params["state"] = state
             params["token_access_type"] = "offline"
-        }
-        val base = if (service == "Google Drive") {
-            OAuthConfig.GOOGLE_AUTH_URL
         } else {
-            OAuthConfig.DROPBOX_AUTH_URL
+            // Box: scope diatur di Configuration aplikasi Box (Read +
+            // Write all files and folders) — tidak dikirim di URL ini.
+            params["client_id"] = clientId
+            params["redirect_uri"] = OAuthConfig.REDIRECT_URI
+            params["response_type"] = "code"
+            params["code_challenge"] = challenge
+            params["code_challenge_method"] = "S256"
+            params["state"] = state
+        }
+        val base = when (service) {
+            "Google Drive" -> OAuthConfig.GOOGLE_AUTH_URL
+            "Dropbox" -> OAuthConfig.DROPBOX_AUTH_URL
+            else -> OAuthConfig.BOX_AUTH_URL
         }
         val url = base + "?" + params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
@@ -151,13 +160,13 @@ class OAuthManager(private val activity: AppCompatActivity) {
         }
         val error = uri.getQueryParameter("error")
         if (error != null) {
-            // Tampilkan pesan ASLI Google (error + error_description) apa
+            // Tampilkan pesan ASLI server (error + error_description) apa
             // adanya — jangan ditelan jadi toast generik — plus petunjuk
             // singkat supaya Alfi tahu yang harus diperbaiki.
             val desc = uri.getQueryParameter("error_description") ?: ""
-            val raw = "Login Google ditolak ($error)" +
+            val raw = "Login $service ditolak ($error)" +
                 if (desc.isNotBlank()) ": $desc" else ""
-            onResult(false, raw + googleErrorHint(error))
+            onResult(false, raw + if (service == "Google Drive") googleErrorHint(error) else "")
             return true
         }
         val code = uri.getQueryParameter("code")
@@ -178,26 +187,29 @@ class OAuthManager(private val activity: AppCompatActivity) {
     ) {
         Thread {
             try {
-                val clientId = if (service == "Google Drive") {
-                    store.getConfig("google_client_id")
-                } else {
-                    store.getConfig("dropbox_client_id")
+                val clientId = when (service) {
+                    "Google Drive" -> store.getConfig("google_client_id")
+                    "Dropbox" -> store.getConfig("dropbox_client_id")
+                    else -> store.getConfig("box_client_id")
                 }
-                val tokenUrl = if (service == "Google Drive") {
-                    OAuthConfig.GOOGLE_TOKEN_URL
-                } else {
-                    OAuthConfig.DROPBOX_TOKEN_URL
+                val tokenUrl = when (service) {
+                    "Google Drive" -> OAuthConfig.GOOGLE_TOKEN_URL
+                    "Dropbox" -> OAuthConfig.DROPBOX_TOKEN_URL
+                    else -> OAuthConfig.BOX_TOKEN_URL
                 }
-                val body = postForm(
-                    tokenUrl,
-                    mapOf(
-                        "grant_type" to "authorization_code",
-                        "code" to code,
-                        "redirect_uri" to OAuthConfig.REDIRECT_URI,
-                        "client_id" to clientId,
-                        "code_verifier" to verifier
-                    )
+                // Box wajib kirim client_secret + code_verifier (PKCE);
+                // Google/Dropbox hanya butuh client_id + code_verifier.
+                val form = linkedMapOf(
+                    "grant_type" to "authorization_code",
+                    "code" to code,
+                    "redirect_uri" to OAuthConfig.REDIRECT_URI,
+                    "client_id" to clientId,
+                    "code_verifier" to verifier
                 )
+                if (service == "Box") {
+                    form["client_secret"] = store.getConfig("box_client_secret")
+                }
+                val body = postForm(tokenUrl, form)
                 val obj = JSONObject(body)
                 val access = obj.getString("access_token")
                 val refresh = obj.optString("refresh_token", "")
@@ -219,24 +231,25 @@ class OAuthManager(private val activity: AppCompatActivity) {
         }
         Thread {
             try {
-                val clientId = if (service == "Google Drive") {
-                    store.getConfig("google_client_id")
-                } else {
-                    store.getConfig("dropbox_client_id")
+                val clientId = when (service) {
+                    "Google Drive" -> store.getConfig("google_client_id")
+                    "Dropbox" -> store.getConfig("dropbox_client_id")
+                    else -> store.getConfig("box_client_id")
                 }
-                val tokenUrl = if (service == "Google Drive") {
-                    OAuthConfig.GOOGLE_TOKEN_URL
-                } else {
-                    OAuthConfig.DROPBOX_TOKEN_URL
+                val tokenUrl = when (service) {
+                    "Google Drive" -> OAuthConfig.GOOGLE_TOKEN_URL
+                    "Dropbox" -> OAuthConfig.DROPBOX_TOKEN_URL
+                    else -> OAuthConfig.BOX_TOKEN_URL
                 }
-                val body = postForm(
-                    tokenUrl,
-                    mapOf(
-                        "grant_type" to "refresh_token",
-                        "refresh_token" to refresh,
-                        "client_id" to clientId
-                    )
+                val form = linkedMapOf(
+                    "grant_type" to "refresh_token",
+                    "refresh_token" to refresh,
+                    "client_id" to clientId
                 )
+                if (service == "Box") {
+                    form["client_secret"] = store.getConfig("box_client_secret")
+                }
+                val body = postForm(tokenUrl, form)
                 val obj = JSONObject(body)
                 val access = obj.getString("access_token")
                 val newRefresh = obj.optString("refresh_token", refresh)
@@ -269,13 +282,7 @@ class OAuthManager(private val activity: AppCompatActivity) {
     fun verifyConnection(service: String, onResult: (Boolean, String) -> Unit) {
         when (service) {
             "Telegram" -> verifyTelegram(onResult)
-            "MediaFire" -> {
-                // Session token MediaFire tidak punya endpoint verifikasi
-                // ringan di sini; token tersimpan = terhubung (tes folder menyusul).
-                val ok = store.hasToken("MediaFire")
-                ui { onResult(ok, if (ok) "MediaFire terhubung." else "Token MediaFire tidak ada.") }
-            }
-            "Google Drive", "Dropbox" -> getValidAccessToken(service) { token ->
+            "Google Drive", "Dropbox", "Box" -> getValidAccessToken(service) { token ->
                 if (token == null) {
                     ui { onResult(false, "Token $service habis, login ulang.") }
                     return@getValidAccessToken
@@ -288,11 +295,15 @@ class OAuthManager(private val activity: AppCompatActivity) {
                                 ?.optString("displayName", "")
                                 ?: ""
                             ui { onResult(true, "Google Drive terhubung" + if (name.isNotBlank()) " ($name)." else ".") }
-                        } else {
+                        } else if (service == "Dropbox") {
                             val res = postJson(OAuthConfig.DROPBOX_VERIFY_URL, token, "{}")
                             val display = JSONObject(res).optJSONObject("name")
                                 ?.optString("display_name", "") ?: ""
                             ui { onResult(true, "Dropbox terhubung" + if (display.isNotBlank()) " ($display)." else ".") }
+                        } else {
+                            val res = getJson(OAuthConfig.BOX_VERIFY_URL, token)
+                            val name = JSONObject(res).optString("name", "")
+                            ui { onResult(true, "Box terhubung" + if (name.isNotBlank()) " ($name)." else ".") }
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "verify $service gagal: ${e.message}")
@@ -327,82 +338,6 @@ class OAuthManager(private val activity: AppCompatActivity) {
                 ui { onResult(false, "Tidak bisa cek bot Telegram: ${shortErr(e)}") }
             }
         }.start()
-    }
-
-    /** Dipanggil WebView saat MF.login MediaFire berhasil. */
-    fun onMediaFireToken(token: String, onResult: (Boolean, String) -> Unit) {
-        if (token.isBlank()) {
-            onResult(false, "Token MediaFire kosong.")
-            return
-        }
-        store.saveSessionToken("MediaFire", token)
-        verifyConnection("MediaFire", onResult)
-    }
-
-    /**
-     * Login MediaFire v1.4 — langsung via Core API 1.5
-     * user/get_session_token (tanpa MF.login / popup WebView).
-     * Signature: SHA1(email + password + app_id + api_key).
-     * Token v1 berlaku 10 menit — CloudFiles memperpanjang otomatis.
-     */
-    fun mediaFireLogin(onResult: (Boolean, String) -> Unit) {
-        val appId = store.getConfig("mediafire_api_id")
-        val apiKey = store.getConfig("mediafire_api_key")
-        val email = store.getConfig("mediafire_email")
-        val password = store.getConfig("mediafire_password")
-        if (appId.isBlank() || apiKey.isBlank() || email.isBlank() || password.isBlank()) {
-            ui { onResult(false, "Isi dulu App ID + API Key + Email + Password MediaFire di Pengaturan.") }
-            return
-        }
-        Thread {
-            try {
-                val sig = sha1Hex(email + password + appId + apiKey)
-                val body = postForm(
-                    OAuthConfig.MF_GET_SESSION_TOKEN_URL,
-                    mapOf(
-                        "application_id" to appId,
-                        "signature" to sig,
-                        "email" to email,
-                        "password" to password,
-                        "token_version" to "1",
-                        "response_format" to "json"
-                    )
-                )
-                val obj = JSONObject(body)
-                val resp = obj.optJSONObject("response")
-                    ?: throw Exception("Respons MediaFire tidak dikenal.")
-                if (resp.optString("result") != "Success") {
-                    throw Exception("MediaFire: " + resp.optString("message", resp.optString("result", "gagal")))
-                }
-                val token = resp.optString("session_token", "")
-                if (token.isBlank()) throw Exception("MediaFire tidak memberi session token.")
-                store.saveSessionToken("MediaFire", token)
-                store.setMfTokenTime(System.currentTimeMillis())
-                val info = getJson(
-                    OAuthConfig.MF_GET_INFO_URL +
-                        "?session_token=${URLEncoder.encode(token, "UTF-8")}&response_format=json",
-                    null
-                )
-                val ui = JSONObject(info).optJSONObject("response")?.optJSONObject("user_info")
-                val name = ui?.optString("display_name", "")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: listOfNotNull(
-                        ui?.optString("first_name", "")?.takeIf { it.isNotBlank() },
-                        ui?.optString("last_name", "")?.takeIf { it.isNotBlank() }
-                    ).joinToString(" ").takeIf { it.isNotBlank() }
-                    ?: ""
-                ui { onResult(true, "MediaFire terhubung" + if (name.isNotBlank()) " ($name)." else ".") }
-            } catch (e: Exception) {
-                Log.e(TAG, "mediaFireLogin gagal: ${e.message}")
-                ui { onResult(false, "Login MediaFire gagal: ${shortErr(e)}") }
-            }
-        }.start()
-    }
-
-    private fun sha1Hex(s: String): String {
-        val md = java.security.MessageDigest.getInstance("SHA-1")
-        val bytes = md.digest(s.toByteArray(Charsets.UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     /** Petunjuk singkat untuk error OAuth Google yang paling umum. */

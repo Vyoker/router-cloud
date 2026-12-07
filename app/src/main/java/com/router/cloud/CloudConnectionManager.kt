@@ -10,7 +10,10 @@ class CloudConnectionManager(private val context: Context) {
     val services: Map<String, CloudService> = mapOf(
         "Google Drive" to GoogleDriveService(),
         "Dropbox" to DropboxService(),
-        "MediaFire" to MediaFireService(),
+        // BoxService: stub legacy (CloudConnectionManager) — implementasi
+    // nyata ada di OAuthManager + CloudFiles. Dibuat supaya map layanan
+    // lama tetap konsisten sesudah MediaFire diganti Box (v1.9).
+    "Box" to BoxService(),
         "Telegram" to TelegramService()
     )
 

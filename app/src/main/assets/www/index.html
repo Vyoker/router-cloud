@@ -60,9 +60,9 @@
           <span class="svc-name">Dropbox</span>
           <span class="svc-state">Belum terhubung</span>
         </button>
-        <button class="service-btn" type="button" data-service="MediaFire">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3-2 5-2 8a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2C15 6 14 4 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span class="svc-name">MediaFire</span>
+        <button class="service-btn" type="button" data-service="Box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+          <span class="svc-name">Box</span>
           <span class="svc-state">Belum terhubung</span>
         </button>
         <button class="service-btn" type="button" data-service="Telegram">
@@ -76,7 +76,7 @@
       <div class="guide-links">
         <button type="button" data-guide="Google Drive">Google Drive</button>
         <button type="button" data-guide="Dropbox">Dropbox</button>
-        <button type="button" data-guide="MediaFire">MediaFire</button>
+        <button type="button" data-guide="Box">Box</button>
         <button type="button" data-guide="Telegram">Telegram</button>
       </div>
 
@@ -90,7 +90,7 @@
         <div class="fm-tabs">
           <button class="fm-tab" type="button" data-service="Google Drive">Drive</button>
           <button class="fm-tab" type="button" data-service="Dropbox">Dropbox</button>
-          <button class="fm-tab" type="button" data-service="MediaFire">MediaFire</button>
+          <button class="fm-tab" type="button" data-service="Box">Box</button>
           <button class="fm-tab" type="button" data-service="Telegram">Telegram</button>
         </div>
         <p class="fm-note" id="fmNote">Pilih layanan yang terhubung untuk melihat file.</p>
@@ -151,7 +151,7 @@
         <div class="guide-links">
           <button type="button" data-guide="Google Drive">Google Drive</button>
           <button type="button" data-guide="Dropbox">Dropbox</button>
-          <button type="button" data-guide="MediaFire">MediaFire</button>
+          <button type="button" data-guide="Box">Box</button>
           <button type="button" data-guide="Telegram">Telegram</button>
         </div>
         <label>Google Client ID
@@ -160,35 +160,29 @@
         <label>Dropbox App Key
           <input id="cfg-dropbox" type="text" placeholder="App key Dropbox" autocomplete="off">
         </label>
-        <label>MediaFire App ID
-          <input id="cfg-mf-id" type="text" placeholder="App ID MediaFire" autocomplete="off">
+        <label>Box Client ID
+          <input id="cfg-box-id" type="text" placeholder="Client ID Box" autocomplete="off">
         </label>
-        <label>MediaFire API Key
-          <input id="cfg-mf-key" type="password" placeholder="API Key MediaFire" autocomplete="off">
-        </label>
-        <label>MediaFire Email
-          <input id="cfg-mf-email" type="text" placeholder="Email akun MediaFire" autocomplete="off">
-        </label>
-        <label>MediaFire Password
-          <input id="cfg-mf-pass" type="password" placeholder="Password akun MediaFire" autocomplete="off">
+        <label>Box Client Secret
+          <input id="cfg-box-secret" type="password" placeholder="Client Secret Box" autocomplete="off">
         </label>
         <label>Telegram Bot Token
           <input id="cfg-tg" type="password" placeholder="Token dari @BotFather" autocomplete="off">
         </label>
         <button id="saveConfig" type="button">Simpan Pengaturan</button>
         <p class="note">Disimpan terenkripsi di HP. Jangan kirim bot token atau secret ke chat maupun ke repo.</p>
-        <p class="note">MediaFire login sekarang lewat API resmi (email + password hanya dikirim ke mediafire.com). App ID + API Key didapat di mediafire.com/developers/apps/ setelah login.</p>
+        <p class="note">Box login lewat OAuth2 (Client ID + Client Secret hanya dikirim ke box.com). Keduanya didapat di developer.box.com setelah membuat Custom App (User Authentication) — lihat panduan Box.</p>
       </details>
 
       <div class="about">
-        <p><b>Router Cloud v1.8</b></p>
-        <p>Hubungkan Google Drive, Dropbox, MediaFire, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
+        <p><b>Router Cloud v1.9</b></p>
+        <p>Hubungkan Google Drive, Dropbox, Box, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
         <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
         <p>Daftar file Telegram dicadangkan otomatis ke Documents/RouterCloud, jadi tidak hilang saat update aplikasi.</p>
         <p>Ketuk layanan yang belum terhubung untuk melihat panduan cara isi kredensialnya.</p>
       </div>
 
-      <footer class="foot">WebView v1.8 &middot; Splash mp4 + cari + rename + progres</footer>
+      <footer class="foot">WebView v1.9 &middot; Box + splash logo statis + perbaikan Telegram</footer>
     </section>
   </main>
 

@@ -13,6 +13,7 @@ import android.os.Environment
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -76,6 +77,14 @@ class MainActivity : AppCompatActivity() {
                 if (url.contains("index.html")) restoreStatus()
             }
         }
+        // v1.9: WebChromeClient WAJIB ada — tanpa ini, confirm() JavaScript
+        // langsung mengembalikan false tanpa dialog (docs WebChromeClient:
+        // "if WebChromeClient is not set at all, the default dialog will
+        // be suppressed and false will be returned"), sehingga Hapus file,
+        // Hapus folder, Putuskan akun, dan Hapus riwayat transfer di
+        // app.js tidak pernah jalan. WebChromeClient() default sudah
+        // menampilkan dialog sistem untuk confirm()/alert().
+        webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(Bridge(), "Android")
         webView.loadUrl("file:///android_asset/www/index.html")
 
@@ -279,7 +288,7 @@ class MainActivity : AppCompatActivity() {
                 return "need_config"
             }
             return when (service) {
-                "Google Drive", "Dropbox" -> {
+                "Google Drive", "Dropbox", "Box" -> {
                     runOnUiThread {
                         oauthManager.startAuth(service) { err ->
                             applyAuthResult(false, err)
@@ -290,15 +299,6 @@ class MainActivity : AppCompatActivity() {
                 "Telegram" -> {
                     runOnUiThread {
                         oauthManager.verifyConnection("Telegram") { ok, msg ->
-                            applyAuthResult(ok, msg)
-                        }
-                    }
-                    "ok"
-                }
-                "MediaFire" -> {
-                    // v1.4: login langsung via Core API (tanpa popup MF.login).
-                    runOnUiThread {
-                        oauthManager.mediaFireLogin { ok, msg ->
                             applyAuthResult(ok, msg)
                         }
                     }

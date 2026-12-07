@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var SERVICES = ["Google Drive", "Dropbox", "MediaFire", "Telegram"];
+  var SERVICES = ["Google Drive", "Dropbox", "Box", "Telegram"];
 
   var statusText = document.getElementById("statusText");
   var statusDot = document.getElementById("statusDot");
@@ -55,7 +55,7 @@
   var NEED_LABEL = {
     "Google Drive": "Client ID Google",
     "Dropbox": "App Key Dropbox",
-    "MediaFire": "App ID + API Key + Email + Password MediaFire",
+    "Box": "Client ID + Client Secret Box",
     "Telegram": "Bot Token Telegram"
   };
 
@@ -91,10 +91,7 @@
   function missingConfig(name) {
     if (name === "Google Drive") return !config.google_client_id;
     if (name === "Dropbox") return !config.dropbox_client_id;
-    if (name === "MediaFire") {
-      return !config.mediafire_api_id || !config.mediafire_api_key ||
-        !config.mediafire_email || !config.mediafire_password;
-    }
+    if (name === "Box") return !config.box_client_id || !config.box_client_secret;
     if (name === "Telegram") return !config.telegram_bot_token;
     return true;
   }
@@ -117,7 +114,7 @@
     }
     if (btn) btn.classList.add("connecting");
     setStatus("Status: Menghubungkan ke " + name + "...", false);
-    if (hintEl) hintEl.textContent = name === "MediaFire" ? "Login MediaFire..." : "Login " + name + " dibuka di browser...";
+    if (hintEl) hintEl.textContent = "Login " + name + " dibuka di browser...";
     var res = "";
     try { res = window.Android.connect(name) || ""; } catch (e) { res = "error:" + e.message; }
     if (btn) setTimeout(function () { btn.classList.remove("connecting"); }, 1500);
@@ -194,14 +191,16 @@
         { text: "Simpan Pengaturan, lalu ketuk DROPBOX untuk login." }
       ]
     },
-    "MediaFire": {
-      title: "Cara isi MediaFire",
-      sub: "Buat aplikasi di developer MediaFire, lalu isi App ID, API Key, email, dan password.",
+    "Box": {
+      title: "Cara isi Box",
+      sub: "Buat Custom App di developer Box, lalu tempel Client ID dan Client Secret-nya.",
       steps: [
-        { text: "Buka halaman developer MediaFire (login dulu), lalu buat aplikasi.", url: "https://www.mediafire.com/developers/apps/", urlLabel: "Buka Developer MediaFire" },
-        { text: "Salin App ID dan API Key dari aplikasi yang dibuat." },
-        { text: "Isi juga Email dan Password akun MediaFire kamu di Pengaturan — login API baru membutuhkannya." },
-        { text: "Simpan Pengaturan, lalu ketuk MEDIAFIRE untuk login." }
+        { text: "Buka Box Developer Console (login dengan akun Box kamu), lalu ketuk Create Platform App.", url: "https://account.box.com/developers/console", urlLabel: "Buka Developer Console" },
+        { text: "Pilih Custom App, lalu User Authentication (OAuth 2.0), beri nama aplikasi, lalu ketuk Create." },
+        { text: "Di tab Configuration, bagian OAuth 2.0 Redirect URI, tambah alamat di bawah ini.", copy: "com.router.cloud:/oauth2redirect", copyLabel: "Redirect URI" },
+        { text: "Di bagian Application Scopes, centang Read all files and folders stored in Box dan Write all files and folders stored in Box, lalu simpan." },
+        { text: "Salin Client ID dan Client Secret (di tab Configuration), lalu tempel di kolom Box di Pengaturan." },
+        { text: "Simpan Pengaturan, lalu ketuk BOX untuk login." }
       ]
     }
   };
@@ -347,10 +346,8 @@
     var map = {
       "cfg-google": "google_client_id",
       "cfg-dropbox": "dropbox_client_id",
-      "cfg-mf-id": "mediafire_api_id",
-      "cfg-mf-key": "mediafire_api_key",
-      "cfg-mf-email": "mediafire_email",
-      "cfg-mf-pass": "mediafire_password",
+      "cfg-box-id": "box_client_id",
+      "cfg-box-secret": "box_client_secret",
       "cfg-tg": "telegram_bot_token"
     };
     Object.keys(map).forEach(function (id) {
@@ -364,10 +361,8 @@
     var data = {
       google_client_id: document.getElementById("cfg-google").value.trim(),
       dropbox_client_id: document.getElementById("cfg-dropbox").value.trim(),
-      mediafire_api_id: document.getElementById("cfg-mf-id").value.trim(),
-      mediafire_api_key: document.getElementById("cfg-mf-key").value.trim(),
-      mediafire_email: document.getElementById("cfg-mf-email").value.trim(),
-      mediafire_password: document.getElementById("cfg-mf-pass").value.trim(),
+      box_client_id: document.getElementById("cfg-box-id").value.trim(),
+      box_client_secret: document.getElementById("cfg-box-secret").value.trim(),
       telegram_bot_token: document.getElementById("cfg-tg").value.trim()
     };
     config = data;
@@ -433,7 +428,7 @@
   var ICONS = {
     "Google Drive": '<svg viewBox="0 0 24 24"><path d="M8 3h8l4 7-4 7H8L4 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3l4 7-4 7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
     "Dropbox": '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5-8 4.5L4 7.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 12l8 4.5L20 12M4 16.5L12 21l8-4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
-    "MediaFire": '<svg viewBox="0 0 24 24"><path d="M12 3c1 3-2 5-2 8a4.5 4.5 0 0 0 9 0c0-2-1-3.5-2-5-.5 1.5-1.5 2-2.5 2C15 6 14 4 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 21h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    "Box": '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
     "Telegram": '<svg viewBox="0 0 24 24"><path d="M21 3L3 10.5l6 2.5M21 3l-7 18-5-7.5M21 3L9 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
   var acctData = {};
@@ -659,7 +654,7 @@
     var notes = {
       "Google Drive": "Google Drive — semua file (scope penuh).",
       "Dropbox": "Dropbox — semua file.",
-      "MediaFire": "MediaFire — semua file.",
+      "Box": "Box — semua file.",
       "Telegram": "Telegram: hanya file yang di-upload dari aplikasi ini."
     };
     return notes[fmService] || "Pilih layanan yang terhubung untuk melihat file.";
@@ -993,7 +988,7 @@
     if (name === fmSelected.name) { renameSheetEl.hidden = true; return; }
     renameSheetEl.hidden = true;
     if (fmService === "Telegram") {
-      showToast("Nama tampilan Telegram diubah (file di server tidak bisa diganti nama).");
+      showToast("Mengganti nama file Telegram (unduh + upload ulang)...");
     }
     try { window.Android.renameFile(fmService, fmSelected.id, name, false); } catch (e) { /* abaikan */ }
   });

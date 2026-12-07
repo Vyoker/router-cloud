@@ -13,9 +13,9 @@ package com.router.cloud
  * tangan. SHA-1 berubah tiap build selama workflow masih membuat
  * keystore debug baru — jadi untuk Google login yang awet, pakai
  * keystore permanen (lihat build-apk.yml v5 di root repo).
- * Dropbox: PKCE, tanpa secret. MediaFire: login langsung via Core
- * API 1.5 user/get_session_token (v1.4 — MF.login JS SDK dicabut,
- * lihat komentar di bawah). Telegram: BUKAN OAuth2 — pakai token bot.
+ * Dropbox: PKCE, tanpa secret. Box: OAuth2 + PKCE, token ditukar
+ * dengan client_secret (diisi user di Pengaturan, tersimpan
+ * terenkripsi di HP). Telegram: BUKAN OAuth2 — pakai token bot.
  */
 object OAuthConfig {
     const val REDIRECT_URI = "com.router.cloud:/oauth2redirect"
@@ -39,21 +39,19 @@ object OAuthConfig {
     const val DROPBOX_VERIFY_URL = "https://api.dropboxapi.com/2/users/get_current_account"
     const val DROPBOX_SPACE_URL = "https://api.dropboxapi.com/2/users/get_space_usage"
 
-    // MediaFire — Core API 1.5, login LANGSUNG via user/get_session_token.
-    // v1.4: MF.login JS SDK + popup WebView DICABUT. Alasan (terverifikasi
-    // 6 Des 2026): SDK dan API-nya sendiri masih hidup (200), tapi alur
-    // popup window.open/window.name/postMessage TIDAK bisa mengembalikan
-    // token di WebView Android, dan halaman developer lama sudah mati
-    // (developers.mediafire.com 403, myaccount/developer 404) sehingga
-    // Alfi tidak bisa daftar App ID. Login baru: email + password akun
-    // MediaFire + App ID + API Key, signature SHA1(email + password +
-    // app_id + api_key), token v1 (10 menit, diperpanjang otomatis via
-    // renew_session_token). Kredensial hanya dikirim ke mediafire.com
-    // via HTTPS dan tersimpan terenkripsi di HP.
-    const val MF_GET_SESSION_TOKEN_URL = "https://www.mediafire.com/api/1.5/user/get_session_token.php"
-    const val MF_RENEW_TOKEN_URL = "https://www.mediafire.com/api/1.5/user/renew_session_token.php"
-    const val MF_GET_INFO_URL = "https://www.mediafire.com/api/1.5/user/get_info.php"
-    const val MF_GET_SETTINGS_URL = "https://www.mediafire.com/api/1.5/user/get_settings.php"
+    // Box — OAuth2 + PKCE (Custom App, User Authentication).
+    // v1.9: menggantikan MediaFire (pendaftaran API key MediaFire tidak
+    // self-service). Docs resmi developer.box.com (dibaca 8 Des 2026):
+    // authorize di account.box.com, tukar kode di api.box.com/oauth2/token
+    // (grant authorization_code / refresh_token, wajib client_secret),
+    // API di api.box.com/2.0, upload di upload.box.com/api/2.0.
+    // Scope diatur di Configuration aplikasi Box (Read + Write all files
+    // and folders) — tidak dikirim di URL authorize. Folder root Box = "0".
+    const val BOX_AUTH_URL = "https://account.box.com/api/oauth2/authorize"
+    const val BOX_TOKEN_URL = "https://api.box.com/oauth2/token"
+    const val BOX_API = "https://api.box.com/2.0"
+    const val BOX_UPLOAD = "https://upload.box.com/api/2.0"
+    const val BOX_VERIFY_URL = "https://api.box.com/2.0/users/me"
 
     // Telegram — Bot API (bukan OAuth2)
     const val TELEGRAM_API_BASE = "https://api.telegram.org/bot"

@@ -11,7 +11,7 @@ import org.json.JSONObject
  * di HP. Satu file prefs, kunci berbeda per layanan.
  * Kunci: "<layanan>.access_token", ".refresh_token", ".expires_at".
  * Config: "cfg.google_client_id", "cfg.dropbox_client_id",
- * "cfg.mediafire_api_id", "cfg.mediafire_api_key", "cfg.telegram_bot_token".
+ * "cfg.box_client_id", "cfg.box_client_secret", "cfg.telegram_bot_token".
  *
  * Catatan API: security-crypto 1.0.0 (stabil) BELUM punya kelas MasterKey
  * dan create(context, file, key, ...) — itu baru ada di 1.1.0-alpha.
@@ -36,7 +36,7 @@ class TokenStore(context: Context) {
     }
 
     fun saveSessionToken(service: String, token: String) {
-        // Token yang tidak kedaluwarsa (mis. session token MediaFire):
+        // Token yang tidak kedaluwarsa (mis. token bot Telegram):
         // simpan dengan masa berlaku sangat panjang.
         saveToken(service, token, null, 365L * 24 * 3600)
     }
@@ -75,10 +75,8 @@ class TokenStore(context: Context) {
         val keys = listOf(
             "google_client_id",
             "dropbox_client_id",
-            "mediafire_api_id",
-            "mediafire_api_key",
-            "mediafire_email",
-            "mediafire_password",
+            "box_client_id",
+            "box_client_secret",
             "telegram_bot_token"
         )
         val sb = StringBuilder("{")
@@ -90,13 +88,6 @@ class TokenStore(context: Context) {
         }
         sb.append("}")
         return sb.toString()
-    }
-
-    /** Kapan session token MediaFire v1 didapat (untuk perpanjangan otomatis). */
-    fun mfTokenTime(): Long = prefs.getLong("mediafire.token_time", 0)
-
-    fun setMfTokenTime(ms: Long) {
-        prefs.edit().putLong("mediafire.token_time", ms).apply()
     }
 
     /** Riwayat pindah/salin antar cloud (tab Cadangan) — maks 50 entri, terbaru dulu. */

@@ -45,9 +45,8 @@ import org.json.JSONObject
  *   terenkripsi). Buat folder & pindah di dalam Telegram tidak ada.
  * - Pindah/salin antar cloud = download ke cache lalu upload ke
  *   tujuan (root layanan tujuan). File dibatasi 50 MB.
- * - MediaFire memakai Core API 1.5 dengan session token v1 dari
- *   user/get_session_token (v1.4 — MF.login dicabut). Token v1
- *   berlaku 10 menit dan diperpanjang otomatis (mfToken()).
+ * - Box (v1.9, ganti MediaFire): OAuth2 + PKCE, token di-refresh
+ *   otomatis (OAuthManager). Folder root Box = "0".
  * - Google Drive: scope penuh (v1.3). Token lama ber-scope
  *   drive.file akan ditolak server (HTTP 403) -> code
  *   "relogin_google" supaya UI menyuruh login ulang.
@@ -122,7 +121,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 val json = when (service) {
                     "Google Drive" -> listDrive(folderId)
                     "Dropbox" -> listDropbox(folderId)
-                    "MediaFire" -> listMediaFire(folderId)
+                    "Box" -> listBox(folderId)
                     "Telegram" -> listTelegram()
                     else -> throw Exception("Layanan tidak dikenal: $service")
                 }
@@ -160,13 +159,16 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                         )
                         "Folder \"$name\" dibuat."
                     }
-                    "MediaFire" -> {
-                        val token = mfToken()
-                        val params = "session_token=${enc(token)}" +
-                            "&folder_key=${enc(parentId)}" +
-                            "&foldername=${enc(name)}&response_format=json"
-                        val res = postForm("$MF_API/1.5/folder/create.php", params)
-                        mfCheck(JSONObject(res))
+                    "Box" -> {
+                        val token = validTokenBlocking("Box")
+                            ?: throw Exception("Token Box habis, login ulang.")
+                        postJson(
+                            "${OAuthConfig.BOX_API}/folders",
+                            token,
+                            JSONObject().put("name", name)
+                                .put("parent", JSONObject().put("id", if (parentId.isEmpty()) "0" else parentId))
+                                .toString()
+                        )
                         "Folder \"$name\" dibuat."
                     }
                     else -> throw Exception("Buat folder tidak didukung untuk $service.")
@@ -182,17 +184,16 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     fun deleteFile(service: String, id: String, isFolder: Boolean, cb: (String) -> Unit) {
         Thread {
             try {
-                if (service == "MediaFire" && isFolder) {
-                    val token = mfToken()
-                    val res = postForm(
-                        "$MF_API/1.5/folder/delete.php",
-                        "session_token=${enc(token)}&folder_key=${enc(id)}&response_format=json"
-                    )
-                    mfCheck(JSONObject(res))
+                // Folder Box dihapus rekursif (isinya ikut terhapus).
+                val msg = if (service == "Box" && isFolder) {
+                    val token = validTokenBlocking("Box")
+                        ?: throw Exception("Token Box habis, login ulang.")
+                    delete("${OAuthConfig.BOX_API}/folders/${enc(id)}?recursive=true", token)
+                    "Dihapus."
                 } else {
                     deleteSource(service, id)
                 }
-                ui { cb(okJson("Dihapus.")) }
+                ui { cb(okJson(msg)) }
             } catch (e: Exception) {
                 Log.e(TAG, "deleteFile $service gagal: ${e.message}")
                 ui { cb(errJson(e, driveCode(service, e))) }
@@ -216,12 +217,13 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     /**
-     * Ganti nama file v1.8. Google Drive: PATCH files/{id} {"name":...}.
+     * Ganti nama file v1.8 (diperbarui v1.9: Box + rename Telegram asli).
+     * Google Drive: PATCH files/{id} {"name":...}.
      * Dropbox: move_v2 dari path lama ke path baru di folder yang sama.
-     * MediaFire: file/update.php (quick_key + filename — parameter resmi
-     * "filename", bukan "file_name") / folder/update.php (folder_key +
-     * foldername). Telegram: file di server TIDAK bisa diganti nama —
-     * hanya nama tampilan di index lokal yang diubah (dijelaskan di pesan).
+     * Box: PUT files/{id} / folders/{id} {"name":...}.
+     * Telegram: rename ASLI — unduh file, upload ulang dengan nama baru,
+     * hapus pesan lama (renameTelegramReal). Bot API Telegram tidak punya
+     * perintah rename langsung.
      */
     fun renameFile(service: String, id: String, newName: String, isFolder: Boolean, cb: (String) -> Unit) {
         Thread {
@@ -250,29 +252,18 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                         )
                         "Nama diubah menjadi \"$newName\"."
                     }
-                    "MediaFire" -> {
-                        val token = mfToken()
-                        if (isFolder) {
-                            val res = postForm(
-                                "$MF_API/1.5/folder/update.php",
-                                "session_token=${enc(token)}&folder_key=${enc(id)}" +
-                                    "&foldername=${enc(newName)}&response_format=json"
-                            )
-                            mfCheck(JSONObject(res))
+                    "Box" -> {
+                        val token = validTokenBlocking("Box")
+                            ?: throw Exception("Token Box habis, login ulang.")
+                        val url = if (isFolder) {
+                            "${OAuthConfig.BOX_API}/folders/${enc(id)}"
                         } else {
-                            val res = postForm(
-                                "$MF_API/1.5/file/update.php",
-                                "session_token=${enc(token)}&quick_key=${enc(id)}" +
-                                    "&filename=${enc(newName)}&response_format=json"
-                            )
-                            mfCheck(JSONObject(res))
+                            "${OAuthConfig.BOX_API}/files/${enc(id)}"
                         }
+                        putJson(url, token, JSONObject().put("name", newName).toString())
                         "Nama diubah menjadi \"$newName\"."
                     }
-                    "Telegram" -> {
-                        renameTelegramDisplay(id, newName)
-                        "Nama tampilan diubah menjadi \"$newName\" (hanya di aplikasi — file di server Telegram tidak bisa diganti nama)."
-                    }
+                    "Telegram" -> renameTelegramReal(id, newName)
                     else -> throw Exception("Layanan tidak dikenal: $service")
                 }
                 ui { cb(okJson(msg)) }
@@ -283,26 +274,110 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }.start()
     }
 
-    /** Ubah nama tampilan entri Telegram di index lokal (+ cadangan). */
-    private fun renameTelegramDisplay(fileId: String, newName: String) {
+    /**
+     * Rename Telegram ASLI (v1.9). Bot API tidak punya perintah rename,
+     * jadi: unduh file lama ke cache -> upload ulang dengan nama baru
+     * (entri index baru) -> hapus entri lama -> hapus pesan lama.
+     * Urutan ini dipilih supaya kegagalan upload tidak menghilangkan
+     * file lama (pesan lama baru dihapus sesudah upload baru berhasil).
+     * Bila hapus pesan lama gagal, nama baru tetap jadi, tapi pesan
+     * lama masih ada di chat — dilaporkan jujur di pesan balikan.
+     */
+    private fun renameTelegramReal(fileId: String, newName: String): String {
         val idx = telegramIndex()
-        var found = false
+        var oldPos = -1
+        var oldMsgId = 0L
         for (i in 0 until idx.length()) {
             val e = idx.getJSONObject(i)
             if (e.optString("file_id") == fileId) {
-                e.put("name", newName)
-                found = true
+                oldPos = i
+                oldMsgId = e.optLong("message_id", 0)
+                break
             }
         }
-        if (!found) throw Exception("File Telegram tidak ditemukan di daftar.")
-        saveTelegramIndex(idx)
+        if (oldPos < 0) throw Exception("File Telegram tidak ditemukan di daftar.")
+        val cache = File(activity.cacheDir, "rename_${System.currentTimeMillis()}")
+        try {
+            downloadToFile("Telegram", fileId, cache, null)
+            uploadTelegram(cache, newName)
+        } catch (e: Exception) {
+            throw Exception("Rename Telegram gagal: ${e.message}")
+        } finally {
+            cache.delete()
+        }
+        // Hapus entri lama berdasarkan posisi (aman walau file_id baru
+        // sama dengan lama — Telegram bisa memberi file_id yang sama
+        // untuk isi file yang identik; upload menambah di akhir jadi
+        // posisi entri lama tidak bergeser).
+        val idx2 = telegramIndex()
+        if (oldPos < idx2.length()) {
+            val e = idx2.getJSONObject(oldPos)
+            if (e.optLong("message_id", 0) == oldMsgId && e.optString("file_id") == fileId) {
+                idx2.remove(oldPos)
+            } else {
+                removeTelegramEntryByMessageId(idx2, oldMsgId, fileId)
+            }
+        } else {
+            removeTelegramEntryByMessageId(idx2, oldMsgId, fileId)
+        }
+        saveTelegramIndex(idx2)
+        if (oldMsgId == 0L) {
+            return "Nama diubah menjadi \"$newName\". (File lama di chat tidak bisa dihapus otomatis — entri lama.)"
+        }
+        return try {
+            deleteTelegramMessage(oldMsgId)
+            "Nama diubah menjadi \"$newName\"."
+        } catch (e: Exception) {
+            "Nama diubah menjadi \"$newName\", tapi file lama masih ada di chat Telegram (gagal dihapus: ${e.message})."
+        }
+    }
+
+    /** Hapus satu entri index berdasarkan message_id (fallback: file_id). */
+    private fun removeTelegramEntryByMessageId(idx: JSONArray, messageId: Long, fileId: String) {
+        for (i in idx.length() - 1 downTo 0) {
+            val e = idx.getJSONObject(i)
+            if ((messageId != 0L && e.optLong("message_id", 0) == messageId) ||
+                (messageId == 0L && e.optString("file_id") == fileId)
+            ) {
+                idx.remove(i)
+                return
+            }
+        }
+    }
+
+    /**
+     * Hapus satu pesan bot di chat Telegram (deleteMessage). Mengembalikan
+     * tanpa nilai bila berhasil. "message to delete not found" dianggap
+     * sukses (pesan memang sudah tidak ada). Error lain dilempar dengan
+     * description asli Telegram supaya pemanggil bisa melaporkannya.
+     */
+    private fun deleteTelegramMessage(messageId: Long) {
+        val chatId = store.getConfig("telegram_chat_id")
+        val bot = store.getConfig("telegram_bot_token")
+        if (chatId.isBlank() || bot.isBlank()) {
+            throw Exception("Bot Token Telegram belum diisi.")
+        }
+        val res = postJson(
+            "${OAuthConfig.TELEGRAM_API_BASE}$bot/deleteMessage",
+            null,
+            JSONObject().put("chat_id", chatId).put("message_id", messageId).toString()
+        )
+        val obj = JSONObject(res)
+        if (!obj.optBoolean("ok", false)) {
+            val desc = obj.optString("description", "Telegram menolak hapus pesan.")
+            if (desc.contains("message to delete not found", ignoreCase = true)) return
+            throw Exception("Telegram: $desc")
+        }
     }
 
     /**
      * Link download langsung untuk DownloadManager (MainActivity).
      * Google Drive: URL alt=media + header Authorization (dikembalikan
-     * di field "header"). Dropbox: temporary link. MediaFire: link
-     * normal_download. Telegram: URL file api.telegram.org.
+     * di field "header"). Dropbox: temporary link. Box: URL konten
+     * (api.box.com/2.0/files/{id}/content + header Bearer) — Box
+     * menjawab 302 ke dl.boxcloud.com (URL bertanda tangan, tidak butuh
+     * header lagi), DownloadManager mengikuti redirect itu.
+     * Telegram: URL file api.telegram.org.
      */
     fun downloadUrl(service: String, id: String, name: String, cb: (String) -> Unit) {
         Thread {
@@ -329,10 +404,13 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                         JSONObject().put("ok", true).put("url", link)
                             .put("header", "").put("name", name).toString()
                     }
-                    "MediaFire" -> {
-                        val link = mediaFireDownloadLink(id)
-                        JSONObject().put("ok", true).put("url", link)
-                            .put("header", "").put("name", name).toString()
+                    "Box" -> {
+                        val token = validTokenBlocking("Box")
+                            ?: throw Exception("Token Box habis, login ulang.")
+                        JSONObject().put("ok", true)
+                            .put("url", "${OAuthConfig.BOX_API}/files/${enc(id)}/content")
+                            .put("header", "Bearer $token")
+                            .put("name", name).toString()
                     }
                     "Telegram" -> {
                         val bot = store.getConfig("telegram_bot_token")
@@ -455,27 +533,15 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                             .put("used", space.optLong("used", -1))
                             .put("total", alloc?.optLong("allocated", -1) ?: -1).toString()
                     }
-                    "MediaFire" -> {
-                        val token = mfToken()
-                        val info = JSONObject(
-                            get(
-                                "${OAuthConfig.MF_GET_INFO_URL}?session_token=${enc(token)}&response_format=json",
-                                null
-                            )
-                        )
-                        val u = info.optJSONObject("response")?.optJSONObject("user_info")
-                        val set = JSONObject(
-                            get(
-                                "${OAuthConfig.MF_GET_SETTINGS_URL}?session_token=${enc(token)}&response_format=json",
-                                null
-                            )
-                        )
-                        val settings = set.optJSONObject("response")
+                    "Box" -> {
+                        val token = validTokenBlocking("Box")
+                            ?: throw Exception("Token Box habis, login ulang.")
+                        val me = JSONObject(get(OAuthConfig.BOX_VERIFY_URL, token))
                         JSONObject().put("ok", true).put("service", service)
-                            .put("name", u?.optString("display_name", "") ?: "")
-                            .put("email", u?.optString("email", "") ?: "")
-                            .put("used", settings?.optString("used_storage_size", "")?.toLongOrNull() ?: -1)
-                            .put("total", settings?.optString("storage_limit", "")?.toLongOrNull() ?: -1).toString()
+                            .put("name", me.optString("name", ""))
+                            .put("email", me.optString("login", ""))
+                            .put("used", me.optLong("space_used", -1))
+                            .put("total", me.optLong("space_amount", -1)).toString()
                     }
                     "Telegram" -> {
                         val bot = store.getConfig("telegram_bot_token")
@@ -502,33 +568,6 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 ui { cb(errJson(e, driveCode(service, e))) }
             }
         }.start()
-    }
-
-    /**
-     * Session token MediaFire v1 (berlaku 10 menit) — perpanjang
-     * otomatis via renew_session_token bila sudah berumur > 8 menit.
-     * Token lama dari MF.login (v1.2) tidak punya waktu simpan, jadi
-     * percobaan perpanjangnya gagal dan user diminta login ulang
-     * lewat alur API baru — itu yang diharapkan.
-     */
-    private fun mfToken(): String {
-        val token = store.accessToken("MediaFire")
-            ?: throw Exception("Token MediaFire tidak ada, login ulang MediaFire.")
-        val age = System.currentTimeMillis() - store.mfTokenTime()
-        if (age < 8 * 60 * 1000) return token
-        val res = postForm(
-            OAuthConfig.MF_RENEW_TOKEN_URL,
-            "session_token=${enc(token)}&response_format=json"
-        )
-        val resp = JSONObject(res).optJSONObject("response")
-            ?: throw Exception("Token MediaFire habis, login ulang MediaFire.")
-        if (resp.optString("result") != "Success") {
-            throw Exception("Token MediaFire habis, login ulang MediaFire.")
-        }
-        val fresh = resp.optString("session_token", token)
-        store.saveSessionToken("MediaFire", fresh)
-        store.setMfTokenTime(System.currentTimeMillis())
-        return fresh
     }
 
     // ---------- List ----------
@@ -596,47 +635,38 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         return JSONObject().put("ok", true).put("files", arr).toString()
     }
 
-    private fun listMediaFire(folderKey: String): String {
-        val token = mfToken()
+    /**
+     * Daftar isi folder Box (v1.9). Folder root Box = id "0".
+     * GET /2.0/folders/{id}/items?fields=id,name,type,size,modified_at
+     * &limit=1000 — paging marker bila next_marker ada.
+     * Entri: type "file" | "folder" | "web_link" (web_link ikut tampil
+     * sebagai file, tidak bisa diunduh — dibiarkan apa adanya).
+     */
+    private fun listBox(folderId: String): String {
+        val token = validTokenBlocking("Box")
+            ?: throw Exception("Token Box habis, login ulang.")
+        val root = if (folderId.isEmpty()) "0" else folderId
         val arr = JSONArray()
-        for (contentType in listOf("folders", "files")) {
-            val url = StringBuilder(
-                "$MF_API/1.5/folder/get_content.php?session_token=${enc(token)}" +
-                    "&response_format=json&content_type=$contentType"
-            )
-            if (folderKey.isNotEmpty()) url.append("&folder_key=").append(enc(folderKey))
-            val res = get(url.toString(), null)
-            val obj = JSONObject(res)
-            mfCheck(obj)
-            val content = obj.optJSONObject("response")?.optJSONObject("folder_content") ?: continue
-            if (contentType == "folders") {
-                val folders = content.optJSONArray("folders") ?: JSONArray()
-                for (i in 0 until folders.length()) {
-                    val f = folders.getJSONObject(i)
-                    val item = JSONObject()
-                    item.put("id", f.optString("folderkey"))
-                    item.put("name", f.optString("name"))
-                    item.put("type", "folder")
-                    item.put("mime", "")
-                    item.put("size", 0)
-                    item.put("modified", f.optString("created", ""))
-                    arr.put(item)
-                }
-            } else {
-                val files = content.optJSONArray("files") ?: JSONArray()
-                for (i in 0 until files.length()) {
-                    val f = files.getJSONObject(i)
-                    val item = JSONObject()
-                    item.put("id", f.optString("quickkey"))
-                    item.put("name", f.optString("filename"))
-                    item.put("type", "file")
-                    item.put("mime", f.optString("mimetype", ""))
-                    item.put("size", f.optLong("size", 0))
-                    item.put("modified", f.optString("created", ""))
-                    arr.put(item)
-                }
+        var marker = ""
+        do {
+            val url = "${OAuthConfig.BOX_API}/folders/${enc(root)}/items" +
+                "?fields=${enc("id,name,type,size,modified_at")}&limit=1000" +
+                if (marker.isNotEmpty()) "&marker=${enc(marker)}" else ""
+            val obj = JSONObject(get(url, token))
+            val entries = obj.optJSONArray("entries") ?: JSONArray()
+            for (i in 0 until entries.length()) {
+                val e = entries.getJSONObject(i)
+                val item = JSONObject()
+                item.put("id", e.optString("id"))
+                item.put("name", e.optString("name"))
+                item.put("type", if (e.optString("type") == "folder") "folder" else "file")
+                item.put("mime", "")
+                item.put("size", e.optLong("size", 0))
+                item.put("modified", e.optString("modified_at", ""))
+                arr.put(item)
             }
-        }
+            marker = obj.optString("next_marker", "")
+        } while (marker.isNotEmpty())
         return JSONObject().put("ok", true).put("files", arr).toString()
     }
 
@@ -694,7 +724,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         when (service) {
             "Google Drive" -> uploadDrive(file, fileName, folderId, prog)
             "Dropbox" -> uploadDropbox(file, fileName, folderId, prog)
-            "MediaFire" -> uploadMediaFire(file, fileName, folderId, prog)
+            "Box" -> uploadBox(file, fileName, folderId, prog)
             "Telegram" -> uploadTelegram(file, fileName, prog)
             else -> throw Exception("Layanan tidak dikenal: $service")
         }
@@ -749,51 +779,40 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         readResponse(conn)
     }
 
-    private fun uploadMediaFire(file: File, fileName: String, folderKey: String, prog: Prog? = null) {
-        val token = mfToken()
-        // 1. upload/check -> uploadkey
-        val checkParams = StringBuilder(
-            "session_token=${enc(token)}&filename=${enc(fileName)}&response_format=json"
-        )
-        if (folderKey.isNotEmpty()) checkParams.append("&folder_key=").append(enc(folderKey))
-        val checkRes = postForm("$MF_API/1.5/upload/check.php", checkParams.toString())
-        val checkObj = JSONObject(checkRes)
-        mfCheck(checkObj)
-        val uploadKey = checkObj.optJSONObject("response")
-            ?.optJSONObject("doupload")?.optString("uploadkey", "")
-        if (uploadKey.isNullOrBlank()) throw Exception("MediaFire tidak memberi upload key.")
-        // 2. upload/simple -> POST isi file mentah (bukan multipart form)
-        val simpleUrl = "$MF_API/1.5/upload/simple.php" +
-            "?session_token=${enc(token)}&uploadkey=${enc(uploadKey)}&response_format=json"
-        val conn = (URL(simpleUrl).openConnection() as HttpURLConnection).apply {
+    /**
+     * Upload ke Box (v1.9). POST upload.box.com/api/2.0/files/content,
+     * multipart/form-data: bagian "attributes" (JSON: nama + parent id)
+     * HARUS datang sebelum bagian "file" — kalau terbalik Box menjawab
+     * HTTP 400 metadata_after_file_contents (docs resmi).
+     * Upload sederhana Box maksimal 50 MB — sama dengan batas aplikasi.
+     */
+    private fun uploadBox(file: File, fileName: String, folderId: String, prog: Prog? = null) {
+        val token = validTokenBlocking("Box")
+            ?: throw Exception("Token Box habis, login ulang.")
+        val parent = if (folderId.isEmpty()) "0" else folderId
+        val attrs = JSONObject().put("name", fileName)
+            .put("parent", JSONObject().put("id", parent)).toString()
+        val boundary = "routercloud_${System.currentTimeMillis()}"
+        val conn = (URL("${OAuthConfig.BOX_UPLOAD}/files/content").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 30_000
             readTimeout = 120_000
-            setRequestProperty("Content-Type", "application/octet-stream")
-            setRequestProperty("x-filesize", file.length().toString())
-            setRequestProperty("x-filetype", guessMime(fileName))
-            setFixedLengthStreamingMode(file.length())
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setChunkedStreamingMode(64 * 1024)
         }
-        conn.outputStream.use { out -> FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") } }
-        mfCheck(JSONObject(readResponse(conn)))
-        // 3. upload/poll_upload -> quickkey
-        var quickKey = ""
-        for (attempt in 0 until 15) {
-            Thread.sleep(2000)
-            val pollRes = postForm(
-                "$MF_API/1.5/upload/poll_upload.php",
-                "session_token=${enc(token)}&key=${enc(uploadKey)}&response_format=json"
-            )
-            val pollObj = JSONObject(pollRes)
-            val resp = pollObj.optJSONObject("response")
-            if (resp == null || resp.optString("result") != "Success") break
-            quickKey = resp.optJSONObject("doupload")?.optString("quickkey", "") ?: ""
-            if (quickKey.isNotBlank()) break
+        conn.outputStream.use { out ->
+            val w = OutputStreamWriter(out, Charsets.UTF_8)
+            w.write("--$boundary\r\nContent-Disposition: form-data; name=\"attributes\"\r\n\r\n")
+            w.write(attrs)
+            w.write("\r\n--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$fileName\"\r\nContent-Type: ${guessMime(fileName)}\r\n\r\n")
+            w.flush()
+            FileInputStream(file).use { input -> copyWithProgress(input, out, file.length(), prog, "upload") }
+            w.write("\r\n--$boundary--\r\n")
+            w.flush()
         }
-        if (quickKey.isBlank()) {
-            throw Exception("Upload MediaFire selesai tapi quickkey tidak didapat (cek di akun MediaFire).")
-        }
+        readResponse(conn)
     }
 
     private fun uploadTelegram(file: File, fileName: String, prog: Prog? = null) {
@@ -858,9 +877,11 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 }
                 streamToFile(conn, out, prog)
             }
-            "MediaFire" -> {
-                val link = mediaFireDownloadLink(id)
-                streamToFile(openGet(link, null), out, prog)
+            "Box" -> {
+                val token = validTokenBlocking("Box")
+                    ?: throw Exception("Token Box habis, login ulang.")
+                // openGet mengikuti redirect 302 Box ke dl.boxcloud.com.
+                streamToFile(openGet("${OAuthConfig.BOX_API}/files/${enc(id)}/content", token), out, prog)
             }
             "Telegram" -> {
                 val bot = store.getConfig("telegram_bot_token")
@@ -876,26 +897,11 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }
     }
 
-    private fun mediaFireDownloadLink(quickKey: String): String {
-        val token = mfToken()
-        val res = get(
-            "$MF_API/1.5/file/get_links.php?session_token=${enc(token)}" +
-                "&quick_key=${enc(quickKey)}&link_type=download&response_format=json",
-            null
-        )
-        val obj = JSONObject(res)
-        mfCheck(obj)
-        val links = obj.optJSONObject("response")?.optJSONArray("links") ?: JSONArray()
-        for (i in 0 until links.length()) {
-            val dl = links.getJSONObject(i).optString("normal_download", "")
-            if (dl.isNotBlank()) return dl
-        }
-        throw Exception("MediaFire tidak memberi link download.")
-    }
-
     // ---------- Hapus sumber (dipakai delete + pindah) ----------
+    // Mengembalikan pesan hasil (dipakai deleteFile; transferFile
+    // mengabaikannya). Folder Box ditangani di deleteFile (rekursif).
 
-    private fun deleteSource(service: String, id: String) {
+    private fun deleteSource(service: String, id: String): String {
         when (service) {
             "Google Drive" -> {
                 val token = validTokenBlocking("Google Drive")
@@ -907,45 +913,48 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                     ?: throw Exception("Token Dropbox habis, login ulang.")
                 postJson("$DBX_API/2/files/delete_v2", token, JSONObject().put("path", id).toString())
             }
-            "MediaFire" -> {
-                val token = mfToken()
-                val res = postForm(
-                    "$MF_API/1.5/file/delete.php",
-                    "session_token=${enc(token)}&quick_key=${enc(id)}&response_format=json"
-                )
-                mfCheck(JSONObject(res))
+            "Box" -> {
+                val token = validTokenBlocking("Box")
+                    ?: throw Exception("Token Box habis, login ulang.")
+                delete("${OAuthConfig.BOX_API}/files/${enc(id)}", token)
             }
-            "Telegram" -> deleteTelegramByFileId(id)
+            "Telegram" -> return deleteTelegramByFileId(id)
             else -> throw Exception("Layanan tidak dikenal: $service")
         }
+        return "Dihapus."
     }
 
-    private fun deleteTelegramByFileId(fileId: String) {
+    /**
+     * Hapus file Telegram (v1.9 — diperbaiki dari v1.8 yang menelan
+     * error deleteMessage diam-diam). Urutan: hapus pesan di chat DULU
+     * (dan cek responsnya), baru hapus entri dari index lokal.
+     * "message to delete not found" = sukses (pesan sudah tidak ada).
+     * Entri lama tanpa message_id: hapus dari index saja + beri tahu
+     * bahwa pesan di chat tidak bisa dihapus otomatis.
+     */
+    private fun deleteTelegramByFileId(fileId: String): String {
         val idx = telegramIndex()
-        val next = JSONArray()
+        var pos = -1
         var messageId = 0L
         for (i in 0 until idx.length()) {
             val e = idx.getJSONObject(i)
             if (e.optString("file_id") == fileId) {
+                pos = i
                 messageId = e.optLong("message_id", 0)
-            } else {
-                next.put(e)
+                break
             }
         }
-        saveTelegramIndex(next)
-        val chatId = store.getConfig("telegram_chat_id")
-        val bot = store.getConfig("telegram_bot_token")
-        if (chatId.isNotBlank() && bot.isNotBlank() && messageId != 0L) {
-            try {
-                postJson(
-                    "${OAuthConfig.TELEGRAM_API_BASE}$bot/deleteMessage",
-                    null,
-                    JSONObject().put("chat_id", chatId).put("message_id", messageId).toString()
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "deleteMessage Telegram gagal (diabaikan): ${e.message}")
-            }
+        if (pos < 0) throw Exception("File Telegram tidak ditemukan di daftar.")
+        if (messageId == 0L) {
+            idx.remove(pos)
+            saveTelegramIndex(idx)
+            return "Dihapus dari daftar aplikasi. Pesan di chat Telegram tidak bisa dihapus otomatis (entri lama tanpa ID pesan)."
         }
+        deleteTelegramMessage(messageId)
+        val idx2 = telegramIndex()
+        removeTelegramEntryByMessageId(idx2, messageId, fileId)
+        saveTelegramIndex(idx2)
+        return "Dihapus."
     }
 
     // ---------- Telegram: chat_id + index lokal ----------
@@ -1161,6 +1170,19 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         return readResponse(conn)
     }
 
+    private fun putJson(url: String, bearer: String, json: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $bearer")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(json) }
+        return readResponse(conn)
+    }
+
     private fun delete(url: String, bearer: String?): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "DELETE"
@@ -1212,14 +1234,6 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         return result
     }
 
-    private fun mfCheck(obj: JSONObject) {
-        val resp = obj.optJSONObject("response")
-            ?: throw Exception("Respons MediaFire tidak dikenal.")
-        if (resp.optString("result") != "Success") {
-            throw Exception("MediaFire: " + resp.optString("message", resp.optString("result", "gagal")))
-        }
-    }
-
     private fun joinDbxPath(parent: String, name: String): String {
         return if (parent.isEmpty()) "/$name" else "$parent/$name"
     }
@@ -1259,6 +1273,5 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         private const val DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
         private const val DBX_API = "https://api.dropboxapi.com"
         private const val DBX_CONTENT = "https://content.dropboxapi.com"
-        private const val MF_API = "https://www.mediafire.com/api"
     }
 }

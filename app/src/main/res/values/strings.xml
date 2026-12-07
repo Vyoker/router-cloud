@@ -4,7 +4,7 @@
     <string name="title_activity_main">Router Cloud</string>
     <string name="btn_connect_google_drive">Google Drive</string>
     <string name="btn_connect_dropbox">Dropbox</string>
-    <string name="btn_connect_mediafire">MediaFire</string>
+    <string name="btn_connect_box">Box</string>
     <string name="btn_connect_telegram">Telegram</string>
     <string name="txt_subtitle">Connect your cloud accounts</string>
 </resources>
