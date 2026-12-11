@@ -36,6 +36,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Preview file di dalam aplikasi (v2.0): gambar, teks, video. -->
+        <activity
+            android:name=".PreviewActivity"
+            android:exported="false"
+            android:theme="@style/Theme.RouterCloud" />
+
+        <!-- Berbagi file cache ke aplikasi lain (tombol "Buka dengan aplikasi lain", v2.0). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.router.cloud.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

@@ -449,26 +449,239 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         cb: (String) -> Unit
     ) {
         Thread {
-            val cache = File(activity.cacheDir, "transfer_${System.currentTimeMillis()}")
-            val prog = Prog("tr_" + System.currentTimeMillis(), srcName)
             try {
-                downloadToFile(srcService, srcId, cache, prog)
-                reportProgress(prog.id, srcName, "download", cache.length(), cache.length(), "done")
-                uploadFileToService(dstService, "", cache, srcName, prog)
-                val msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
-                reportProgress(prog.id, srcName, "upload", cache.length(), cache.length(), "done", msg)
-                if (move) deleteSource(srcService, srcId)
-                logTransfer(srcName, srcService, dstService, move, true, msg)
+                val msg = transferOne(srcService, srcId, srcName, dstService, move)
                 ui { cb(okJson(msg)) }
             } catch (e: Exception) {
-                Log.e(TAG, "transferFile gagal: ${e.message}")
-                reportProgress(prog.id, srcName, "transfer", 0, 0, "error", e.message ?: "Gagal.")
-                logTransfer(srcName, srcService, dstService, move, false, e.message ?: "Gagal.")
                 ui { cb(errJson(e, driveCode(srcService, e))) }
-            } finally {
-                cache.delete()
             }
         }.start()
+    }
+
+    /**
+     * Satu pindah/salin antar cloud (dipakai transferFile tunggal dan
+     * transferFiles batch v2.0): download sumber ke cache, upload ke
+     * root layanan tujuan, lalu hapus sumber bila move=true.
+     * Mengembalikan pesan hasil; melempar Exception bila gagal
+     * (sudah dicatat ke log transfer + progres sebelum dilempar).
+     */
+    private fun transferOne(
+        srcService: String,
+        srcId: String,
+        srcName: String,
+        dstService: String,
+        move: Boolean
+    ): String {
+        val cache = File(activity.cacheDir, "transfer_${System.nanoTime()}")
+        val prog = Prog("tr_" + System.nanoTime(), srcName)
+        try {
+            downloadToFile(srcService, srcId, cache, prog)
+            reportProgress(prog.id, srcName, "download", cache.length(), cache.length(), "done")
+            uploadFileToService(dstService, "", cache, srcName, prog)
+            val msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
+            reportProgress(prog.id, srcName, "upload", cache.length(), cache.length(), "done", msg)
+            if (move) deleteSource(srcService, srcId)
+            logTransfer(srcName, srcService, dstService, move, true, msg)
+            return msg
+        } catch (e: Exception) {
+            Log.e(TAG, "transferFile gagal: ${e.message}")
+            reportProgress(prog.id, srcName, "transfer", 0, 0, "error", e.message ?: "Gagal.")
+            logTransfer(srcName, srcService, dstService, move, false, e.message ?: "Gagal.")
+            throw e
+        } finally {
+            cache.delete()
+        }
+    }
+
+    // ---------- Batch v2.0 (pilih banyak) ----------
+    // Semua batch jalan berurutan (satu file demi satu file) di satu
+    // thread — supaya index Telegram konsisten dan tidak membanjiri API.
+    // Hasil jujur per file: {"action","total","sukses","gagal",
+    // "errors":[{"name","error"}],"stopped","message"}.
+
+    /** Token habis / tidak sah -> batch harus BERHENTI, jangan lanjut diam-diam. */
+    private fun isTokenError(e: Exception): Boolean {
+        val m = e.message ?: ""
+        return (m.contains("Token", ignoreCase = true) && m.contains("habis", ignoreCase = true)) ||
+            m.contains("401") || m.contains("invalid_token", ignoreCase = true) ||
+            m.contains("Unauthorized", ignoreCase = true)
+    }
+
+    private fun batchJson(
+        action: String,
+        total: Int,
+        ok: Int,
+        errors: JSONArray,
+        stopped: Boolean,
+        message: String
+    ): String =
+        JSONObject().put("ok", true).put("action", action).put("total", total)
+            .put("sukses", ok).put("gagal", errors.length())
+            .put("errors", errors).put("stopped", stopped)
+            .put("message", message).toString()
+
+    private fun batchMessage(total: Int, ok: Int, gagal: Int, stopped: Boolean, stopMsg: String, attempted: Int): String {
+        return when {
+            stopped -> "Berhenti di file ke-$attempted dari $total: $stopMsg File sisanya tidak dicoba — login ulang lalu ulangi."
+            ok == total -> "$ok dari $total berhasil."
+            ok == 0 -> "Tidak ada yang berhasil — $gagal gagal."
+            else -> "$ok dari $total berhasil, $gagal gagal."
+        }
+    }
+
+    private fun batchError(name: String, e: Exception): JSONObject =
+        JSONObject().put("name", name).put("error", (e.message ?: "Gagal.").take(200))
+
+    fun deleteFiles(service: String, items: JSONArray, cb: (String) -> Unit) {
+        Thread {
+            var ok = 0
+            val errors = JSONArray()
+            var stopped = false
+            var stopMsg = ""
+            var attempted = 0
+            for (i in 0 until items.length()) {
+                val it = items.getJSONObject(i)
+                val id = it.optString("id")
+                val name = it.optString("name")
+                attempted = i + 1
+                try {
+                    deleteSource(service, id)
+                    ok++
+                } catch (e: Exception) {
+                    Log.e(TAG, "deleteFiles $service gagal ($name): ${e.message}")
+                    errors.put(batchError(name, e))
+                    if (isTokenError(e)) {
+                        stopped = true
+                        stopMsg = e.message ?: "Token habis."
+                        break
+                    }
+                }
+            }
+            val msg = batchMessage(items.length(), ok, errors.length(), stopped, stopMsg, attempted)
+            ui { cb(batchJson("delete", items.length(), ok, errors, stopped, msg)) }
+        }.start()
+    }
+
+    fun transferFiles(srcService: String, items: JSONArray, dstService: String, move: Boolean, cb: (String) -> Unit) {
+        Thread {
+            var ok = 0
+            val errors = JSONArray()
+            var stopped = false
+            var stopMsg = ""
+            var attempted = 0
+            for (i in 0 until items.length()) {
+                val it = items.getJSONObject(i)
+                val id = it.optString("id")
+                val name = it.optString("name")
+                attempted = i + 1
+                try {
+                    transferOne(srcService, id, name, dstService, move)
+                    ok++
+                } catch (e: Exception) {
+                    errors.put(batchError(name, e))
+                    if (isTokenError(e)) {
+                        stopped = true
+                        stopMsg = e.message ?: "Token habis."
+                        break
+                    }
+                }
+            }
+            val action = if (move) "move" else "copy"
+            val msg = batchMessage(items.length(), ok, errors.length(), stopped, stopMsg, attempted)
+            ui { cb(batchJson(action, items.length(), ok, errors, stopped, msg)) }
+        }.start()
+    }
+
+    /**
+     * Unduh banyak (v2.0): tiap file di-enqueue ke DownloadManager
+     * satu-satu lewat lambda `enqueue` (MainActivity). Penomoran nama
+     * bila bentrok dilakukan di sisi MainActivity.
+     * downloadUrl dipakai lewat penunggu (latch) supaya urutannya
+     * tetap berurutan — callback-nya jalan di UI thread, jadi tidak
+     * ada deadlock.
+     */
+    fun downloadFiles(service: String, items: JSONArray, enqueue: (String, String, String) -> Unit, cb: (String) -> Unit) {
+        Thread {
+            var ok = 0
+            val errors = JSONArray()
+            var stopped = false
+            var stopMsg = ""
+            var attempted = 0
+            for (i in 0 until items.length()) {
+                val it = items.getJSONObject(i)
+                val id = it.optString("id")
+                val name = it.optString("name")
+                attempted = i + 1
+                try {
+                    val obj = downloadUrlBlocking(service, id, name)
+                    enqueue(obj.getString("url"), obj.optString("header", ""), obj.optString("name", name))
+                    ok++
+                } catch (e: Exception) {
+                    Log.e(TAG, "downloadFiles $service gagal ($name): ${e.message}")
+                    errors.put(batchError(name, e))
+                    if (isTokenError(e)) {
+                        stopped = true
+                        stopMsg = e.message ?: "Token habis."
+                        break
+                    }
+                }
+            }
+            val msg = batchMessage(items.length(), ok, errors.length(), stopped, stopMsg, attempted)
+            ui { cb(batchJson("download", items.length(), ok, errors, stopped, msg)) }
+        }.start()
+    }
+
+    /** Tunggu hasil downloadUrl (async) — maks 60 detik per file. */
+    private fun downloadUrlBlocking(service: String, id: String, name: String): JSONObject {
+        var result: String? = null
+        val latch = CountDownLatch(1)
+        downloadUrl(service, id, name) { json ->
+            result = json
+            latch.countDown()
+        }
+        if (!latch.await(60, TimeUnit.SECONDS)) throw Exception("Download timeout.")
+        val obj = JSONObject(result ?: throw Exception("Download gagal."))
+        if (!obj.optBoolean("ok", false)) throw Exception(obj.optString("error", "Download gagal."))
+        return obj
+    }
+
+    /**
+     * Unduh file ke cache untuk preview (v2.0). Hasil:
+     * {"ok":true,"path","name","mime","size"} — file cache dihapus
+     * PreviewActivity saat ditutup. Batas 50 MB seperti operasi lain
+     * (ditegakkan downloadToFile/copyWithProgress).
+     */
+    fun previewToCache(service: String, id: String, name: String, cb: (String) -> Unit) {
+        Thread {
+            val prog = Prog("pv_" + System.nanoTime(), name)
+            val cache = File(activity.cacheDir, "preview_${System.nanoTime()}")
+            try {
+                downloadToFile(service, id, cache, prog)
+                reportProgress(prog.id, name, "download", cache.length(), cache.length(), "done", "Siap di-preview.")
+                val json = JSONObject().put("ok", true)
+                    .put("path", cache.absolutePath)
+                    .put("name", name)
+                    .put("mime", guessMime(name))
+                    .put("size", cache.length()).toString()
+                ui { cb(json) }
+            } catch (e: Exception) {
+                Log.e(TAG, "previewToCache $service gagal ($name): ${e.message}")
+                cache.delete()
+                reportProgress(prog.id, name, "download", 0, 0, "error", e.message ?: "Gagal.")
+                ui { cb(errJson(e, driveCode(service, e))) }
+            }
+        }.start()
+    }
+
+    /** Hapus file cache preview yang tertinggal (dipanggil saat aplikasi start, v2.0). */
+    fun clearPreviewCache() {
+        try {
+            activity.cacheDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("preview_")) f.delete()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "clearPreviewCache gagal (diabaikan): ${e.message}")
+        }
     }
 
     fun transferLogJson(): String = store.transferLogJson()
@@ -660,6 +873,9 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 item.put("id", e.optString("id"))
                 item.put("name", e.optString("name"))
                 item.put("type", if (e.optString("type") == "folder") "folder" else "file")
+                // web_link Box tampil sebagai file tapi tidak bisa diunduh/
+                // di-preview — JS menyembunyikan tombol "Lihat" untuknya (v2.0).
+                if (e.optString("type") == "web_link") item.put("weblink", true)
                 item.put("mime", "")
                 item.put("size", e.optLong("size", 0))
                 item.put("modified", e.optString("modified_at", ""))

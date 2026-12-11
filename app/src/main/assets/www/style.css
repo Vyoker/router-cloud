@@ -733,6 +733,55 @@ body {
 
 #destList, #addList { display: flex; flex-direction: column; gap: 8px; }
 
+/* --- Pilih banyak v2.0 --- */
+.fm-row.selected {
+  border-color: rgba(0, 210, 255, .65);
+  background: rgba(0, 210, 255, .14);
+}
+.fm-check {
+  width: 22px; height: 22px; flex: none;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .55);
+  background: transparent;
+}
+.fm-check.on { border-color: #00d2ff; background: #00d2ff; }
+.fm-check.on::after {
+  content: "";
+  display: block;
+  width: 5px; height: 10px;
+  margin: 1px 0 0 6px;
+  border: solid #050511;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.fm-selbar {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(0, 210, 255, .08);
+}
+.fm-selcount { font-size: 13px; font-weight: 800; color: #7df3ff; }
+.fm-selbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fm-selbtns button {
+  flex: 1 1 auto;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 210, 255, .5);
+  background: rgba(0, 210, 255, .12);
+  color: #00d2ff;
+  font-size: 12.5px; font-weight: 700;
+  cursor: pointer;
+}
+.fm-selbtns button.danger { border-color: rgba(255, 82, 82, .5); background: rgba(255, 82, 82, .1); color: #ff7070; }
+.fm-selbtns button.ghost { background: transparent; border-color: rgba(255, 255, 255, .2); color: rgba(255, 255, 255, 0.88); }
+.fm-selbtns button:disabled { opacity: .45; }
+/* --- Hasil batch v2.0 --- */
+.batch-msg { font-size: 12.5px; color: rgba(255, 255, 255, 0.88); line-height: 1.5; margin-bottom: 4px; }
+.batch-err { padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255, 82, 82, .4); background: rgba(255, 82, 82, .07); margin-top: 6px; }
+.batch-err-name { font-size: 13px; font-weight: 700; word-break: break-all; }
+.batch-err-msg { font-size: 12px; color: rgba(255, 255, 255, 0.85); margin-top: 2px; line-height: 1.45; word-break: break-word; }
+
 /* Fallback: WebView lama tanpa backdrop-filter tetap terbaca —
    panel kembali ke latar gelap yang lebih pekat. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

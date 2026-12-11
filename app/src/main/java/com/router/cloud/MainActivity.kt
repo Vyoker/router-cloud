@@ -43,6 +43,8 @@ class MainActivity : AppCompatActivity() {
 
         oauthManager = OAuthManager(this)
         cloudFiles = CloudFiles(this, oauthManager)
+        // v2.0: hapus file cache preview yang tertinggal dari sesi sebelumnya.
+        cloudFiles.clearPreviewCache()
         // v1.8: progres upload/download/pindah diteruskan ke panel di WebView.
         cloudFiles.progressListener = { json ->
             js("window.onTransferProgress('" + b64(json) + "')")
@@ -153,6 +155,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun errJsonStr(msg: String): String =
         JSONObject().put("ok", false).put("error", msg).toString()
+
+    /**
+     * Nama file unik di folder Downloads (v2.0, unduh banyak): bila nama
+     * sudah dipakai — di batch ini atau sudah ada di folder Downloads —
+     * tambah " (2)", " (3)", ... sebelum ekstensi. Jangan menimpa
+     * file pengguna diam-diam.
+     */
+    @Suppress("DEPRECATION")
+    private fun uniqueDownloadName(base: String, used: MutableSet<String>): String {
+        var candidate = base
+        var n = 2
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        while (used.contains(candidate) || File(dir, candidate).exists()) {
+            val dot = base.lastIndexOf('.')
+            candidate = if (dot > 0) base.substring(0, dot) + " (" + n + ")" + base.substring(dot)
+            else base + " (" + n + ")"
+            n++
+        }
+        used.add(candidate)
+        return candidate
+    }
 
     /** Download file ke folder Downloads lewat DownloadManager. */
     private val activeDownloads = mutableMapOf<Long, String>()
@@ -402,6 +425,71 @@ class MainActivity : AppCompatActivity() {
         fun transferFile(srcService: String, srcId: String, srcName: String, dstService: String, move: Boolean) {
             cloudFiles.transferFile(srcService, srcId, srcName, dstService, move) { json ->
                 js("window.onFilesOp('" + b64(json) + "')")
+            }
+        }
+
+        // ---------- Pilih banyak + preview v2.0 ----------
+        // Hasil batch dikirim asinkron sebagai Base64(JSON) ke
+        // window.onBatchResult di app.js (bentuk jujur per file).
+
+        @JavascriptInterface
+        fun deleteFiles(service: String, itemsJson: String) {
+            try {
+                val items = JSONArray(itemsJson)
+                cloudFiles.deleteFiles(service, items) { json ->
+                    js("window.onBatchResult('" + b64(json) + "')")
+                }
+            } catch (e: Exception) {
+                js("window.onBatchResult('" + b64(errJsonStr("Hapus banyak gagal: ${e.message}")) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun transferFiles(srcService: String, itemsJson: String, dstService: String, move: Boolean) {
+            try {
+                val items = JSONArray(itemsJson)
+                cloudFiles.transferFiles(srcService, items, dstService, move) { json ->
+                    js("window.onBatchResult('" + b64(json) + "')")
+                }
+            } catch (e: Exception) {
+                js("window.onBatchResult('" + b64(errJsonStr("Transfer banyak gagal: ${e.message}")) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadFiles(service: String, itemsJson: String) {
+            try {
+                val items = JSONArray(itemsJson)
+                val usedNames = mutableSetOf<String>()
+                cloudFiles.downloadFiles(service, items, { url, header, fileName ->
+                    val unique = uniqueDownloadName(fileName, usedNames)
+                    runOnUiThread { enqueueDownload(url, header, unique) }
+                }) { json ->
+                    js("window.onBatchResult('" + b64(json) + "')")
+                }
+            } catch (e: Exception) {
+                js("window.onBatchResult('" + b64(errJsonStr("Unduh banyak gagal: ${e.message}")) + "')")
+            }
+        }
+
+        @JavascriptInterface
+        fun previewFile(service: String, id: String, name: String) {
+            cloudFiles.previewToCache(service, id, name) { json ->
+                try {
+                    val obj = JSONObject(json)
+                    if (!obj.optBoolean("ok", false)) {
+                        js("window.onFilesOp('" + b64(json) + "')")
+                        return@previewToCache
+                    }
+                    val intent = Intent(this@MainActivity, PreviewActivity::class.java).apply {
+                        putExtra(PreviewActivity.EXTRA_PATH, obj.getString("path"))
+                        putExtra(PreviewActivity.EXTRA_NAME, obj.optString("name", name))
+                        putExtra(PreviewActivity.EXTRA_MIME, obj.optString("mime", ""))
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    js("window.onFilesOp('" + b64(errJsonStr("Preview gagal: ${e.message}")) + "')")
+                }
             }
         }
 

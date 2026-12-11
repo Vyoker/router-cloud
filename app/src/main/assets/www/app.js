@@ -323,6 +323,7 @@
       b.classList.toggle("active", b.getAttribute("data-tab") === name);
     });
     fabEl.hidden = (name !== "accounts");
+    if (name !== "files") fmClearSelection();
     window.scrollTo(0, 0);
     if (name === "accounts") loadAccounts();
     else if (name === "backup") loadBackup();
@@ -728,7 +729,7 @@
     var root = document.createElement("button");
     root.type = "button";
     root.textContent = fmService || "Semua File";
-    root.addEventListener("click", function () { fmResetSearch(); fmFolder = ""; fmStack = []; fmLoad(); });
+    root.addEventListener("click", function () { fmClearSelection(); fmResetSearch(); fmFolder = ""; fmStack = []; fmLoad(); });
     fmCrumbEl.appendChild(root);
     fmStack.forEach(function (cr, i) {
       var sep = document.createElement("span");
@@ -738,6 +739,7 @@
       b.type = "button";
       b.textContent = cr.name;
       b.addEventListener("click", function () {
+        fmClearSelection();
         fmResetSearch();
         fmStack = fmStack.slice(0, i + 1);
         fmFolder = cr.id;
@@ -755,6 +757,7 @@
     if (savedSort) fmSort = savedSort;
   } catch (e) { /* abaikan */ }
   var fmLastFiles = [];
+  var fmVisibleList = []; // file yang sedang tampil (sesudah sortir + filter cari)
 
   function fmExt(name) {
     var n = name || "";
@@ -842,6 +845,7 @@
     if (fmQuery) {
       files = files.filter(function (f) { return (f.name || "").toLowerCase().indexOf(fmQuery) >= 0; });
     }
+    fmVisibleList = files;
     fmListEl.innerHTML = "";
     fmEmptyEl.hidden = files.length > 0;
     fmEmptyEl.textContent = fmQuery ? "Tidak ada file yang cocok." : "Belum ada file di sini.";
@@ -870,6 +874,12 @@
       meta.textContent = parts.join(" · ");
       mid.appendChild(nm);
       mid.appendChild(meta);
+      if (fmSelectMode && f.type !== "folder") {
+        var chk = document.createElement("span");
+        chk.className = "fm-check" + (fmIsSelected(f) ? " on" : "");
+        li.appendChild(chk);
+        if (fmIsSelected(f)) li.classList.add("selected");
+      }
       li.appendChild(icon);
       li.appendChild(mid);
       if (f.type === "folder") {
@@ -885,6 +895,7 @@
         });
         li.appendChild(del);
         li.addEventListener("click", function () {
+          fmClearSelection();
           fmResetSearch();
           fmStack.push({ id: f.id, name: f.name });
           fmFolder = f.id;
@@ -892,10 +903,18 @@
         });
       } else {
         li.addEventListener("click", function () {
+          if (fmSelectMode) {
+            if (fmSuppressClick) { fmSuppressClick = false; return; }
+            fmToggleSelect(f);
+            return;
+          }
           fmSelected = f;
           document.getElementById("sheetName").textContent = f.name;
+          var viewBtn = document.querySelector('#fileSheet [data-act="view"]');
+          if (viewBtn) viewBtn.style.display = fmPreviewKind(f) ? "" : "none";
           fileSheetEl.hidden = false;
         });
+        fmAttachLongPress(li, f);
       }
       fmListEl.appendChild(li);
     });
@@ -907,6 +926,9 @@
     addSheetEl.hidden = true;
     document.getElementById("guideSheet").hidden = true;
     document.getElementById("renameSheet").hidden = true;
+    var bs = document.getElementById("batchSheet");
+    if (bs) bs.hidden = true;
+    fmBatchTransfer = null;
   }
 
   document.querySelectorAll(".fm-tab").forEach(function (btn) {
@@ -920,6 +942,7 @@
       fmFolder = "";
       fmStack = [];
       fmSelected = null;
+      fmClearSelection();
       fmResetSearch();
       document.querySelectorAll(".fm-tab").forEach(function (b) {
         b.classList.toggle("active", b === btn);
@@ -954,7 +977,10 @@
       var act = btn.getAttribute("data-act");
       closeSheets();
       if (!fmSelected) return;
-      if (act === "download") {
+      if (act === "view") {
+        showToast("Membuka preview " + fmSelected.name + "...");
+        try { window.Android.previewFile(fmService, fmSelected.id, fmSelected.name); } catch (e) { /* abaikan */ }
+      } else if (act === "download") {
         showToast("Mengunduh " + fmSelected.name + "...");
         try { window.Android.downloadFile(fmService, fmSelected.id, fmSelected.name); } catch (e) { /* abaikan */ }
       } else if (act === "rename") {
@@ -1012,9 +1038,16 @@
       b.type = "button";
       b.textContent = t;
       b.addEventListener("click", function () {
+        var batch = fmBatchTransfer;
         closeSheets();
-        showToast((fmMoveMode === "move" ? "Memindah " : "Menyalin ") + fmSelected.name + " ke " + t + "...");
-        try { window.Android.transferFile(fmService, fmSelected.id, fmSelected.name, t, fmMoveMode === "move"); } catch (e) { /* abaikan */ }
+        if (batch) {
+          var move = batch.mode === "move";
+          showToast((move ? "Memindah " : "Menyalin ") + batch.items.length + " file ke " + t + "...");
+          try { window.Android.transferFiles(fmService, JSON.stringify(batch.items), t, move); } catch (e) { /* abaikan */ }
+        } else {
+          showToast((fmMoveMode === "move" ? "Memindah " : "Menyalin ") + fmSelected.name + " ke " + t + "...");
+          try { window.Android.transferFile(fmService, fmSelected.id, fmSelected.name, t, fmMoveMode === "move"); } catch (e) { /* abaikan */ }
+        }
       });
       list.appendChild(b);
     });
@@ -1022,6 +1055,175 @@
   }
 
   document.getElementById("destCancel").addEventListener("click", closeSheets);
+
+  // --- Pilih banyak + preview v2.0 ---
+  var BATCH_MAX = 20;
+  var fmSelectMode = false;
+  var fmSelectedSet = {};
+  var fmBatchTransfer = null;
+  var fmLpTimer = null;
+  var fmSuppressClick = false;
+
+  function fmSelKey(f) { return f.id; }
+  function fmIsSelected(f) { return !!fmSelectedSet[fmSelKey(f)]; }
+  function fmSelCount() { var n = 0; for (var k in fmSelectedSet) n++; return n; }
+  function fmSelTotal() { var t = 0; for (var k in fmSelectedSet) t += fmSelectedSet[k].size || 0; return t; }
+  function fmSelList() { var a = []; for (var k in fmSelectedSet) a.push(fmSelectedSet[k]); return a; }
+
+  function fmClearSelection() {
+    fmSelectMode = false;
+    fmSelectedSet = {};
+    updateSelBar();
+  }
+  function fmEnterSelectMode() {
+    fmSelectMode = true;
+    updateSelBar();
+    renderFmList(fmLastFiles);
+  }
+  function fmExitSelectMode() {
+    fmClearSelection();
+    renderFmList(fmLastFiles);
+  }
+  function updateSelBar() {
+    var bar = document.getElementById("fmSelBar");
+    if (!bar) return;
+    bar.hidden = !fmSelectMode;
+    var n = fmSelCount();
+    document.getElementById("fmSelCount").textContent = n + " dipilih" + (n ? " · " + fmtSizeID(fmSelTotal()) : "");
+    ["fmSelDelete", "fmSelMove", "fmSelCopy", "fmSelDownload"].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.disabled = n === 0;
+    });
+  }
+  function fmToggleSelect(f) {
+    var k = fmSelKey(f);
+    if (fmSelectedSet[k]) {
+      delete fmSelectedSet[k];
+    } else {
+      if (fmSelCount() >= BATCH_MAX) { showToast("Maksimal " + BATCH_MAX + " file sekali jalan."); return; }
+      fmSelectedSet[k] = f;
+    }
+    updateSelBar();
+    renderFmList(fmLastFiles);
+  }
+  function fmSelectAll() {
+    var hitMax = false;
+    fmVisibleList.forEach(function (f) {
+      if (f.type === "folder" || fmSelectedSet[fmSelKey(f)]) return;
+      if (fmSelCount() >= BATCH_MAX) { hitMax = true; return; }
+      fmSelectedSet[fmSelKey(f)] = f;
+    });
+    if (hitMax) showToast("Maksimal " + BATCH_MAX + " file sekali jalan.");
+    updateSelBar();
+    renderFmList(fmLastFiles);
+  }
+  function fmBatchItems() {
+    return fmSelList().map(function (f) { return { id: f.id, name: f.name }; });
+  }
+  // Jenis preview: "image" | "text" | "video" | "" (tidak bisa di-preview).
+  // PDF ditunda (v2.0). Dokumen native Google + web_link Box tidak bisa.
+  function fmPreviewKind(f) {
+    if (!f || f.type !== "file" || f.weblink) return "";
+    if (f.mime && f.mime.indexOf("application/vnd.google-apps.") === 0) return "";
+    var ext = fmExt(f.name);
+    if (fmInList("jpg jpeg png webp gif bmp", ext)) return "image";
+    if (fmInList("txt md csv log", ext)) return "text";
+    if (fmInList("mp4 webm mov", ext)) return "video";
+    return "";
+  }
+  function fmClearLongPress() { if (fmLpTimer) { clearTimeout(fmLpTimer); fmLpTimer = null; } }
+  function fmAttachLongPress(li, f) {
+    function start() {
+      if (f.type === "folder") return;
+      fmClearLongPress();
+      fmLpTimer = setTimeout(function () {
+        fmLpTimer = null;
+        fmSuppressClick = true;
+        if (!fmSelectMode) {
+          fmEnterSelectMode();
+          fmToggleSelect(f);
+        }
+      }, 500);
+    }
+    li.addEventListener("touchstart", start, { passive: true });
+    li.addEventListener("touchend", fmClearLongPress);
+    li.addEventListener("touchmove", fmClearLongPress);
+    li.addEventListener("touchcancel", fmClearLongPress);
+    li.addEventListener("mousedown", start);
+    li.addEventListener("mouseup", fmClearLongPress);
+    li.addEventListener("mouseleave", fmClearLongPress);
+    li.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+  }
+  // Dipanggil dari Kotlin (hasil deleteFiles/transferFiles/downloadFiles).
+  window.onBatchResult = function (b64) {
+    var res = fmB64ToJson(b64);
+    if (!res.ok) {
+      showToast(res.error || "Operasi batch gagal.");
+      fmClearSelection();
+      return;
+    }
+    var total = res.total || 0;
+    var ok = res.sukses || 0;
+    var title = ok + " dari " + total + " berhasil";
+    if (res.stopped) title += " · berhenti di tengah";
+    document.getElementById("batchTitle").textContent = title;
+    var list = document.getElementById("batchList");
+    list.innerHTML = "";
+    if (res.message) {
+      var m = document.createElement("p");
+      m.className = "batch-msg";
+      m.textContent = res.message;
+      list.appendChild(m);
+    }
+    (res.errors || []).forEach(function (er) {
+      var row = document.createElement("div");
+      row.className = "batch-err";
+      var nm = document.createElement("p");
+      nm.className = "batch-err-name";
+      nm.textContent = er.name || "(file)";
+      var em = document.createElement("p");
+      em.className = "batch-err-msg";
+      em.textContent = er.error || "Gagal.";
+      row.appendChild(nm);
+      row.appendChild(em);
+      list.appendChild(row);
+    });
+    document.getElementById("batchSheet").hidden = false;
+    fmClearSelection();
+    fmLoad();
+  };
+
+  document.getElementById("fmSelectBtn").addEventListener("click", function () {
+    if (!fmService) { showToast("Pilih layanan dulu."); return; }
+    if (fmSelectMode) fmExitSelectMode(); else fmEnterSelectMode();
+  });
+  document.getElementById("fmSelAll").addEventListener("click", fmSelectAll);
+  document.getElementById("fmSelCancel").addEventListener("click", fmExitSelectMode);
+  document.getElementById("fmSelDelete").addEventListener("click", function () {
+    var items = fmSelList();
+    if (!items.length) return;
+    if (!confirm("Hapus " + items.length + " file (" + fmtSizeID(fmSelTotal()) + ")?")) return;
+    try { window.Android.deleteFiles(fmService, JSON.stringify(fmBatchItems())); } catch (e) { /* abaikan */ }
+  });
+  document.getElementById("fmSelDownload").addEventListener("click", function () {
+    var items = fmSelList();
+    if (!items.length) return;
+    showToast("Mengunduh " + items.length + " file...");
+    try { window.Android.downloadFiles(fmService, JSON.stringify(fmBatchItems())); } catch (e) { /* abaikan */ }
+  });
+  document.getElementById("fmSelMove").addEventListener("click", function () { fmStartBatchTransfer("move"); });
+  document.getElementById("fmSelCopy").addEventListener("click", function () { fmStartBatchTransfer("copy"); });
+  function fmStartBatchTransfer(mode) {
+    var items = fmSelList();
+    if (!items.length) return;
+    if (mode === "move" && fmService === "Telegram") {
+      if (!confirm("Pindah " + items.length + " file dari Telegram? Pesan di chat akan dihapus.")) return;
+    }
+    fmBatchTransfer = { mode: mode, items: fmBatchItems() };
+    fmMoveMode = mode;
+    openDestSheet(mode === "move" ? "Pindah ke layanan:" : "Salin ke layanan:");
+  }
+  document.getElementById("batchClose").addEventListener("click", closeSheets);
 
   fmRefreshTabs();
   refreshHomeServices();

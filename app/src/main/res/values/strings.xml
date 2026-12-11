@@ -7,4 +7,7 @@
     <string name="btn_connect_box">Box</string>
     <string name="btn_connect_telegram">Telegram</string>
     <string name="txt_subtitle">Connect your cloud accounts</string>
+    <string name="preview_close">Tutup</string>
+    <string name="preview_download">Unduh</string>
+    <string name="preview_open_with">Buka dengan aplikasi lain</string>
 </resources>

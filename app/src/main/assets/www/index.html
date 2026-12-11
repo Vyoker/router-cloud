@@ -115,10 +115,23 @@
         <div class="fm-actions">
           <button id="fmUpload" type="button">Upload File</button>
           <button id="fmNewFolderBtn" type="button">Buat Folder</button>
+          <button id="fmSelectBtn" type="button">Pilih</button>
         </div>
         <div class="fm-newfolder" id="fmNewFolderBox" hidden>
           <input id="fmFolderName" type="text" placeholder="Nama folder baru" autocomplete="off">
           <button id="fmCreateFolder" type="button">Buat</button>
+        </div>
+        <!-- Bar pilih banyak (v2.0) -->
+        <div class="fm-selbar" id="fmSelBar" hidden>
+          <span class="fm-selcount" id="fmSelCount">0 dipilih</span>
+          <div class="fm-selbtns">
+            <button id="fmSelAll" type="button">Pilih Semua</button>
+            <button id="fmSelDelete" type="button" class="danger">Hapus</button>
+            <button id="fmSelMove" type="button">Pindah</button>
+            <button id="fmSelCopy" type="button">Salin</button>
+            <button id="fmSelDownload" type="button">Unduh</button>
+            <button id="fmSelCancel" type="button" class="ghost">Batal</button>
+          </div>
         </div>
         <ul class="fm-list" id="fmList"></ul>
         <p class="fm-empty" id="fmEmpty" hidden>Belum ada file di sini.</p>
@@ -175,14 +188,15 @@
       </details>
 
       <div class="about">
-        <p><b>Router Cloud v1.9</b></p>
+        <p><b>Router Cloud v2.0</b></p>
         <p>Hubungkan Google Drive, Dropbox, Box, dan Telegram, lalu kelola file antar cloud dari satu tempat. Transfer antar cloud disalin lewat HP (maks 50 MB per file).</p>
+        <p>Pilih banyak: tekan lama di file atau ketuk tombol Pilih, lalu hapus, pindah, salin, atau unduh sampai 20 file sekaligus. Preview: ketuk Lihat di file gambar, teks, atau video untuk melihatnya di dalam aplikasi (PDF belum didukung).</p>
         <p>Google Drive memakai scope penuh — bila token lama, login ulang sekali setelah update.</p>
         <p>Daftar file Telegram dicadangkan otomatis ke Documents/RouterCloud, jadi tidak hilang saat update aplikasi.</p>
         <p>Ketuk layanan yang belum terhubung untuk melihat panduan cara isi kredensialnya.</p>
       </div>
 
-      <footer class="foot">WebView v1.9 &middot; Box + splash logo statis + perbaikan Telegram</footer>
+      <footer class="foot">WebView v2.0 &middot; Pilih banyak + preview file</footer>
     </section>
   </main>
 
@@ -215,6 +229,7 @@
 
   <div class="sheet" id="fileSheet" hidden>
     <p class="sheet-title" id="sheetName"></p>
+    <button type="button" data-act="view">Lihat</button>
     <button type="button" data-act="download">Download</button>
     <button type="button" data-act="rename">Ganti nama</button>
     <button type="button" data-act="move">Pindah ke...</button>
@@ -235,6 +250,13 @@
     <p class="sheet-title" id="destTitle">Pindah ke layanan:</p>
     <div id="destList"></div>
     <button type="button" id="destCancel" class="ghost">Batal</button>
+  </div>
+
+  <!-- Hasil batch pilih banyak (v2.0) -->
+  <div class="sheet" id="batchSheet" hidden>
+    <p class="sheet-title" id="batchTitle"></p>
+    <div id="batchList"></div>
+    <button type="button" id="batchClose" class="ghost">Tutup</button>
   </div>
 
   <div class="sheet" id="addSheet" hidden>
