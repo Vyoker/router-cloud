@@ -2,17 +2,26 @@ package com.router.cloud
 
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.view.View
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.MediaController
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
@@ -22,11 +31,13 @@ import java.io.File
 import java.io.FileInputStream
 
 /**
- * Preview file di dalam aplikasi (v2.0).
+ * Preview file di dalam aplikasi.
  * Gambar (jpg/png/webp/gif/bmp — gif hanya frame pertama),
- * teks (txt/md/csv/log, 200 KB pertama), video (mp4/webm/mov).
- * PDF TIDAK ikut v2.0 (ditunda). File cache dihapus saat activity
- * ditutup — jangan simpan file preview di tempat lain.
+ * teks (txt/md/csv/log, 200 KB pertama), video (mp4/webm/mov),
+ * PDF halaman satu-satu (PdfRenderer, tanpa zoom cubit, v2.1),
+ * musik (mp3/wav/ogg/flac/m4a, MediaPlayer, tanpa background, v2.1).
+ * File cache dihapus saat activity ditutup — jangan simpan file
+ * preview di tempat lain.
  */
 class PreviewActivity : AppCompatActivity() {
 
@@ -35,10 +46,20 @@ class PreviewActivity : AppCompatActivity() {
         const val EXTRA_NAME = "name"
         const val EXTRA_MIME = "mime"
         private const val TEXT_MAX_BYTES = 200 * 1024
+        // Batas resolusi render halaman PDF (anti-OOM di halaman raksasa).
+        private const val PDF_MAX_WIDTH = 1600
+        private const val PDF_MAX_HEIGHT = 2400
     }
 
     private var previewFile: File? = null
     private var videoView: VideoView? = null
+    private var pdfRenderer: PdfRenderer? = null
+    private var pdfFd: ParcelFileDescriptor? = null
+    private var pdfPageIndex = 0
+    private var pdfRenderSeq = 0
+    private var audioPlayer: MediaPlayer? = null
+    private val audioHandler = Handler(Looper.getMainLooper())
+    private var audioTicker: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +89,8 @@ class PreviewActivity : AppCompatActivity() {
             "image" -> showImage(file)
             "text" -> showText(file)
             "video" -> showVideo(file)
+            "pdf" -> showPdf(file)
+            "audio" -> showAudio(file)
             else -> {
                 Toast.makeText(this, "Tipe file ini tidak bisa di-preview.", Toast.LENGTH_LONG).show()
                 finish()
@@ -77,6 +100,16 @@ class PreviewActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         try { videoView?.stopPlayback() } catch (e: Exception) { /* abaikan */ }
+        // Musik berhenti saat preview ditutup (tanpa background, v2.1).
+        audioTicker?.let { audioHandler.removeCallbacks(it) }
+        try { audioPlayer?.stop() } catch (e: Exception) { /* abaikan */ }
+        try { audioPlayer?.release() } catch (e: Exception) { /* abaikan */ }
+        audioPlayer = null
+        // Renderer + file descriptor PDF ditutup sebelum cache dihapus.
+        try { pdfRenderer?.close() } catch (e: Exception) { /* abaikan */ }
+        pdfRenderer = null
+        try { pdfFd?.close() } catch (e: Exception) { /* abaikan */ }
+        pdfFd = null
         // Cache preview selalu dihapus saat preview ditutup (v2.0).
         try { previewFile?.delete() } catch (e: Exception) { /* abaikan */ }
         super.onDestroy()
@@ -88,6 +121,8 @@ class PreviewActivity : AppCompatActivity() {
             "jpg", "jpeg", "png", "webp", "gif", "bmp" -> "image"
             "txt", "md", "csv", "log" -> "text"
             "mp4", "webm", "mov" -> "video"
+            "pdf" -> "pdf"
+            "mp3", "wav", "ogg", "flac", "m4a" -> "audio"
             else -> ""
         }
     }
@@ -138,6 +173,184 @@ class PreviewActivity : AppCompatActivity() {
             true
         }
         video.visibility = View.VISIBLE
+    }
+
+    /**
+     * PDF (v2.1): PdfRenderer bawaan Android, halaman satu-satu pas
+     * lebar layar, tombol sebelumnya/berikutnya + "Halaman N dari M".
+     * Tanpa zoom cubit. Render di background thread; PdfRenderer tidak
+     * thread-safe jadi open/render/close halaman disinkronkan.
+     */
+    private fun showPdf(file: File) {
+        val renderer = try {
+            val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            pdfFd = fd
+            PdfRenderer(fd)
+        } catch (e: Exception) {
+            Toast.makeText(this, "PDF tidak bisa dibuka.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        if (renderer.pageCount <= 0) {
+            Toast.makeText(this, "PDF tidak punya halaman.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        pdfRenderer = renderer
+        findViewById<ScrollView>(R.id.previewPdfScroll).visibility = View.VISIBLE
+        findViewById<LinearLayout>(R.id.previewPdfBar).visibility = View.VISIBLE
+        findViewById<Button>(R.id.previewPdfPrev).setOnClickListener {
+            renderPdfPage(pdfPageIndex - 1)
+        }
+        findViewById<Button>(R.id.previewPdfNext).setOnClickListener {
+            renderPdfPage(pdfPageIndex + 1)
+        }
+        renderPdfPage(0)
+    }
+
+    private fun renderPdfPage(index: Int) {
+        val renderer = pdfRenderer ?: return
+        if (index < 0 || index >= renderer.pageCount) return
+        pdfPageIndex = index
+        findViewById<TextView>(R.id.previewPdfPageLabel).text =
+            "Halaman ${index + 1} dari ${renderer.pageCount}"
+        findViewById<Button>(R.id.previewPdfPrev).isEnabled = index > 0
+        findViewById<Button>(R.id.previewPdfNext).isEnabled = index < renderer.pageCount - 1
+        val seq = ++pdfRenderSeq
+        val targetWidth = minOf(resources.displayMetrics.widthPixels, PDF_MAX_WIDTH)
+        Thread {
+            try {
+                val bmp = synchronized(renderer) {
+                    val page = renderer.openPage(index)
+                    try {
+                        val scale = minOf(
+                            targetWidth.toFloat() / page.width,
+                            PDF_MAX_HEIGHT.toFloat() / page.height
+                        )
+                        val w = maxOf(1, (page.width * scale).toInt())
+                        val h = maxOf(1, (page.height * scale).toInt())
+                        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        // Halaman PDF transparan — isi putih dulu supaya
+                        // teks hitam terbaca di latar gelap aplikasi.
+                        bitmap.eraseColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bitmap
+                    } finally {
+                        page.close()
+                    }
+                }
+                runOnUiThread {
+                    if (seq == pdfRenderSeq && !isFinishing && !isDestroyed) {
+                        val scroll = findViewById<ScrollView>(R.id.previewPdfScroll)
+                        findViewById<ImageView>(R.id.previewPdfImage).setImageBitmap(bmp)
+                        scroll.scrollTo(0, 0)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "Halaman PDF tidak bisa ditampilkan.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Musik (v2.1): MediaPlayer dari file cache, play/pause, seek bar
+     * yang bisa digeser, teks posisi/durasi. Berhenti saat preview
+     * ditutup (onDestroy) — tanpa background playback.
+     */
+    private fun showAudio(file: File) {
+        val box = findViewById<LinearLayout>(R.id.previewAudioBox)
+        val playBtn = findViewById<Button>(R.id.previewAudioPlay)
+        val seek = findViewById<SeekBar>(R.id.previewAudioSeek)
+        val timeLabel = findViewById<TextView>(R.id.previewAudioTime)
+        box.visibility = View.VISIBLE
+        playBtn.isEnabled = false
+        timeLabel.text = "Memuat musik..."
+
+        val player = MediaPlayer()
+        audioPlayer = player
+        try {
+            player.setDataSource(file.absolutePath)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Musik tidak bisa diputar.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        player.setOnPreparedListener { mp ->
+            seek.max = maxOf(1, mp.duration)
+            seek.progress = 0
+            timeLabel.text = "0:00 / " + formatDuration(mp.duration)
+            playBtn.isEnabled = true
+            playBtn.text = getString(R.string.preview_play)
+        }
+        player.setOnCompletionListener {
+            playBtn.text = getString(R.string.preview_play)
+            seek.progress = seek.max
+            timeLabel.text = formatDuration(player.duration) + " / " + formatDuration(player.duration)
+        }
+        player.setOnErrorListener { _, _, _ ->
+            Toast.makeText(this, "Musik tidak bisa diputar.", Toast.LENGTH_LONG).show()
+            playBtn.isEnabled = false
+            true
+        }
+        playBtn.setOnClickListener {
+            try {
+                if (player.isPlaying) {
+                    player.pause()
+                    playBtn.text = getString(R.string.preview_play)
+                } else {
+                    // Sudah selesai putar -> mulai dari awal lagi.
+                    if (player.duration > 0 && player.currentPosition >= player.duration) {
+                        player.seekTo(0)
+                    }
+                    player.start()
+                    playBtn.text = getString(R.string.preview_pause)
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Musik tidak bisa diputar.", Toast.LENGTH_LONG).show()
+            }
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    try { player.seekTo(progress) } catch (e: Exception) { /* abaikan */ }
+                    timeLabel.text = formatDuration(progress) + " / " + formatDuration(player.duration)
+                }
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) { /* tidak ada aksi */ }
+            override fun onStopTrackingTouch(bar: SeekBar?) { /* tidak ada aksi */ }
+        })
+        // Progres berjalan tiap 500 ms selama layar preview terbuka.
+        val ticker = object : Runnable {
+            override fun run() {
+                try {
+                    if (player.duration > 0) {
+                        seek.progress = player.currentPosition
+                        timeLabel.text = formatDuration(player.currentPosition) +
+                            " / " + formatDuration(player.duration)
+                    }
+                } catch (e: Exception) { /* player sudah dilepas */ }
+                audioHandler.postDelayed(this, 500)
+            }
+        }
+        audioTicker = ticker
+        audioHandler.postDelayed(ticker, 500)
+        try {
+            player.prepareAsync()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Musik tidak bisa diputar.", Toast.LENGTH_LONG).show()
+            finish()
+        }
+    }
+
+    private fun formatDuration(ms: Int): String {
+        val totalSec = maxOf(0, ms / 1000)
+        val min = totalSec / 60
+        val sec = totalSec % 60
+        return min.toString() + ":" + sec.toString().padStart(2, '0')
     }
 
     /** Simpan salinan file preview ke folder Downloads (MediaStore, API 29+). */

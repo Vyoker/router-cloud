@@ -1120,8 +1120,9 @@
   function fmBatchItems() {
     return fmSelList().map(function (f) { return { id: f.id, name: f.name }; });
   }
-  // Jenis preview: "image" | "text" | "video" | "" (tidak bisa di-preview).
-  // PDF ditunda (v2.0). Dokumen native Google + web_link Box tidak bisa.
+  // Jenis preview: "image" | "text" | "video" | "pdf" | "audio" | ""
+  // (tidak bisa di-preview). PDF + musik masuk v2.1.
+  // Dokumen native Google + web_link Box tidak bisa.
   function fmPreviewKind(f) {
     if (!f || f.type !== "file" || f.weblink) return "";
     if (f.mime && f.mime.indexOf("application/vnd.google-apps.") === 0) return "";
@@ -1129,6 +1130,8 @@
     if (fmInList("jpg jpeg png webp gif bmp", ext)) return "image";
     if (fmInList("txt md csv log", ext)) return "text";
     if (fmInList("mp4 webm mov", ext)) return "video";
+    if (ext === "pdf") return "pdf";
+    if (fmInList("mp3 wav ogg flac m4a", ext)) return "audio";
     return "";
   }
   function fmClearLongPress() { if (fmLpTimer) { clearTimeout(fmLpTimer); fmLpTimer = null; } }
@@ -1184,6 +1187,21 @@
       var em = document.createElement("p");
       em.className = "batch-err-msg";
       em.textContent = er.error || "Gagal.";
+      row.appendChild(nm);
+      row.appendChild(em);
+      list.appendChild(row);
+    });
+    // Berhasil tapi ada catatan (v2.1) — mis. pesan Telegram lebih
+    // dari 48 jam yang masih ada di chat walau entri daftar terhapus.
+    (res.notes || []).forEach(function (nt) {
+      var row = document.createElement("div");
+      row.className = "batch-note";
+      var nm = document.createElement("p");
+      nm.className = "batch-err-name";
+      nm.textContent = nt.name || "(file)";
+      var em = document.createElement("p");
+      em.className = "batch-err-msg";
+      em.textContent = nt.note || "";
       row.appendChild(nm);
       row.appendChild(em);
       list.appendChild(row);

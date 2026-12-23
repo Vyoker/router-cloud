@@ -325,8 +325,11 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             return "Nama diubah menjadi \"$newName\". (File lama di chat tidak bisa dihapus otomatis — entri lama.)"
         }
         return try {
-            deleteTelegramMessage(oldMsgId)
-            "Nama diubah menjadi \"$newName\"."
+            when (deleteTelegramMessage(oldMsgId)) {
+                TelegramDeleteResult.TOO_OLD ->
+                    "Nama diubah menjadi \"$newName\". File lama masih ada di chat Telegram (sudah lebih dari 48 jam dan tidak bisa dihapus otomatis — hapus manual di Telegram kalau mau)."
+                else -> "Nama diubah menjadi \"$newName\"."
+            }
         } catch (e: Exception) {
             "Nama diubah menjadi \"$newName\", tapi file lama masih ada di chat Telegram (gagal dihapus: ${e.message})."
         }
@@ -345,28 +348,48 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }
     }
 
+    /** Hasil hapus satu pesan bot di chat Telegram (v2.1). */
+    private enum class TelegramDeleteResult {
+        /** Pesan terhapus dari chat. */
+        DELETED,
+        /** Pesan memang sudah tidak ada — dianggap sukses. */
+        NOT_FOUND,
+        /** Pesan lebih dari 48 jam — bot tidak boleh menghapusnya. */
+        TOO_OLD
+    }
+
     /**
-     * Hapus satu pesan bot di chat Telegram (deleteMessage). Mengembalikan
-     * tanpa nilai bila berhasil. "message to delete not found" dianggap
-     * sukses (pesan memang sudah tidak ada). Error lain dilempar dengan
-     * description asli Telegram supaya pemanggil bisa melaporkannya.
+     * Hapus satu pesan bot di chat Telegram (deleteMessage).
+     * Bot hanya boleh menghapus pesan yang umurnya di bawah 48 jam;
+     * pesan lebih tua ditolak Telegram dengan description
+     * "message can't be deleted for everyone" -> TOO_OLD (pemanggil
+     * tetap menghapus entri dari daftar aplikasi + memberi tahu jujur).
+     * "message to delete not found" -> NOT_FOUND (sukses).
+     * Error lain dilempar sebagai pesan bersih "Telegram: <description>"
+     * — TIDAK PERNAH JSON mentah (bug v1.9/v2.0: readResponse melempar
+     * "HTTP 400: {json}" sebelum description sempat dicek, jadi jalur
+     * NOT_FOUND tidak pernah jalan dan error tampil mentah di toast).
      */
-    private fun deleteTelegramMessage(messageId: Long) {
+    private fun deleteTelegramMessage(messageId: Long): TelegramDeleteResult {
         val chatId = store.getConfig("telegram_chat_id")
         val bot = store.getConfig("telegram_bot_token")
         if (chatId.isBlank() || bot.isBlank()) {
             throw Exception("Bot Token Telegram belum diisi.")
         }
-        val res = postJson(
+        val (code, body) = postJsonRaw(
             "${OAuthConfig.TELEGRAM_API_BASE}$bot/deleteMessage",
-            null,
             JSONObject().put("chat_id", chatId).put("message_id", messageId).toString()
         )
-        val obj = JSONObject(res)
-        if (!obj.optBoolean("ok", false)) {
-            val desc = obj.optString("description", "Telegram menolak hapus pesan.")
-            if (desc.contains("message to delete not found", ignoreCase = true)) return
-            throw Exception("Telegram: $desc")
+        val obj = try { JSONObject(body) } catch (e: Exception) { null }
+        if (obj != null && obj.optBoolean("ok", false)) return TelegramDeleteResult.DELETED
+        val desc = obj?.optString("description", "") ?: ""
+        return when {
+            desc.contains("message to delete not found", ignoreCase = true) ->
+                TelegramDeleteResult.NOT_FOUND
+            desc.contains("can't be deleted for everyone", ignoreCase = true) ->
+                TelegramDeleteResult.TOO_OLD
+            desc.isNotBlank() -> throw Exception("Telegram: $desc")
+            else -> throw Exception("Telegram: gagal menghapus pesan (HTTP $code).")
         }
     }
 
@@ -478,9 +501,14 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             downloadToFile(srcService, srcId, cache, prog)
             reportProgress(prog.id, srcName, "download", cache.length(), cache.length(), "done")
             uploadFileToService(dstService, "", cache, srcName, prog)
-            val msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
+            var msg = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
             reportProgress(prog.id, srcName, "upload", cache.length(), cache.length(), "done", msg)
-            if (move) deleteSource(srcService, srcId)
+            if (move) {
+                // Catatan hapus sumber (mis. pesan Telegram >48 jam yang
+                // tidak bisa dihapus bot) diteruskan jujur ke pesan hasil.
+                val note = deleteSource(srcService, srcId)
+                if (note != "Dihapus.") msg = "$msg $note"
+            }
             logTransfer(srcName, srcService, dstService, move, true, msg)
             return msg
         } catch (e: Exception) {
@@ -497,7 +525,8 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     // Semua batch jalan berurutan (satu file demi satu file) di satu
     // thread — supaya index Telegram konsisten dan tidak membanjiri API.
     // Hasil jujur per file: {"action","total","sukses","gagal",
-    // "errors":[{"name","error"}],"stopped","message"}.
+    // "errors":[{"name","error"}],"notes":[{"name","note"}] (berhasil
+    // tapi ada catatan, v2.1),"stopped","message"}.
 
     /** Token habis / tidak sah -> batch harus BERHENTI, jangan lanjut diam-diam. */
     private fun isTokenError(e: Exception): Boolean {
@@ -513,11 +542,12 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         ok: Int,
         errors: JSONArray,
         stopped: Boolean,
-        message: String
+        message: String,
+        notes: JSONArray = JSONArray()
     ): String =
         JSONObject().put("ok", true).put("action", action).put("total", total)
             .put("sukses", ok).put("gagal", errors.length())
-            .put("errors", errors).put("stopped", stopped)
+            .put("errors", errors).put("notes", notes).put("stopped", stopped)
             .put("message", message).toString()
 
     private fun batchMessage(total: Int, ok: Int, gagal: Int, stopped: Boolean, stopMsg: String, attempted: Int): String {
@@ -536,6 +566,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         Thread {
             var ok = 0
             val errors = JSONArray()
+            val notes = JSONArray()
             var stopped = false
             var stopMsg = ""
             var attempted = 0
@@ -545,8 +576,14 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 val name = it.optString("name")
                 attempted = i + 1
                 try {
-                    deleteSource(service, id)
+                    // Berhasil dihitung sukses; catatan (mis. pesan
+                    // Telegram >48 jam yang masih ada di chat) tetap
+                    // ditampilkan per file di sheet hasil (v2.1).
+                    val note = deleteSource(service, id)
                     ok++
+                    if (note != "Dihapus.") {
+                        notes.put(JSONObject().put("name", name).put("note", note))
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "deleteFiles $service gagal ($name): ${e.message}")
                     errors.put(batchError(name, e))
@@ -558,7 +595,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 }
             }
             val msg = batchMessage(items.length(), ok, errors.length(), stopped, stopMsg, attempted)
-            ui { cb(batchJson("delete", items.length(), ok, errors, stopped, msg)) }
+            ui { cb(batchJson("delete", items.length(), ok, errors, stopped, msg, notes)) }
         }.start()
     }
 
@@ -566,6 +603,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         Thread {
             var ok = 0
             val errors = JSONArray()
+            val notes = JSONArray()
             var stopped = false
             var stopMsg = ""
             var attempted = 0
@@ -575,8 +613,14 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
                 val name = it.optString("name")
                 attempted = i + 1
                 try {
-                    transferOne(srcService, id, name, dstService, move)
+                    val note = transferOne(srcService, id, name, dstService, move)
                     ok++
+                    // Pindah dari Telegram: pesan sumber >48 jam masih
+                    // ada di chat — catat per file di sheet hasil (v2.1).
+                    val plain = if (move) "Dipindah ke $dstService." else "Disalin ke $dstService."
+                    if (note != plain) {
+                        notes.put(JSONObject().put("name", name).put("note", note))
+                    }
                 } catch (e: Exception) {
                     errors.put(batchError(name, e))
                     if (isTokenError(e)) {
@@ -588,7 +632,7 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             }
             val action = if (move) "move" else "copy"
             val msg = batchMessage(items.length(), ok, errors.length(), stopped, stopMsg, attempted)
-            ui { cb(batchJson(action, items.length(), ok, errors, stopped, msg)) }
+            ui { cb(batchJson(action, items.length(), ok, errors, stopped, msg, notes)) }
         }.start()
     }
 
@@ -1141,12 +1185,14 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
     }
 
     /**
-     * Hapus file Telegram (v1.9 — diperbaiki dari v1.8 yang menelan
-     * error deleteMessage diam-diam). Urutan: hapus pesan di chat DULU
-     * (dan cek responsnya), baru hapus entri dari index lokal.
-     * "message to delete not found" = sukses (pesan sudah tidak ada).
-     * Entri lama tanpa message_id: hapus dari index saja + beri tahu
-     * bahwa pesan di chat tidak bisa dihapus otomatis.
+     * Hapus file Telegram (v1.9, diperbaiki v2.1). Urutan: hapus pesan
+     * di chat DULU (dan cek responsnya), baru hapus entri dari index
+     * lokal. "message to delete not found" = sukses (pesan sudah tidak
+     * ada). Pesan lebih dari 48 jam tidak bisa dihapus bot: entri
+     * TETAP dihapus dari daftar aplikasi dan pengguna diberi tahu jujur
+     * bahwa pesan di chat masih ada. Entri lama tanpa message_id:
+     * hapus dari index saja + beri tahu bahwa pesan di chat tidak bisa
+     * dihapus otomatis.
      */
     private fun deleteTelegramByFileId(fileId: String): String {
         val idx = telegramIndex()
@@ -1166,11 +1212,15 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
             saveTelegramIndex(idx)
             return "Dihapus dari daftar aplikasi. Pesan di chat Telegram tidak bisa dihapus otomatis (entri lama tanpa ID pesan)."
         }
-        deleteTelegramMessage(messageId)
+        val result = deleteTelegramMessage(messageId)
         val idx2 = telegramIndex()
         removeTelegramEntryByMessageId(idx2, messageId, fileId)
         saveTelegramIndex(idx2)
-        return "Dihapus."
+        return if (result == TelegramDeleteResult.TOO_OLD) {
+            "Dihapus dari daftar aplikasi. Pesan di chat Telegram sudah lebih dari 48 jam dan tidak bisa dihapus otomatis — hapus manual di Telegram kalau mau."
+        } else {
+            "Dihapus."
+        }
     }
 
     // ---------- Telegram: chat_id + index lokal ----------
@@ -1359,6 +1409,27 @@ class CloudFiles(private val activity: AppCompatActivity, private val oauth: OAu
         }
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(json) }
         return readResponse(conn)
+    }
+
+    /**
+     * POST JSON yang TIDAK melempar pada HTTP error (v2.1): mengembalikan
+     * pasangan (kode HTTP, body) apa adanya supaya pemanggil bisa
+     * mem-parse body error sendiri (dipakai deleteMessage Telegram,
+     * yang error-nya harus dibedakan dari description-nya).
+     * Error jaringan tetap dilempar sebagai Exception biasa.
+     */
+    private fun postJsonRaw(url: String, json: String): Pair<Int, String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            setRequestProperty("Content-Type", "application/json")
+        }
+        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(json) }
+        val code = conn.responseCode
+        val text = readText(if (code in 200..299) conn.inputStream else conn.errorStream)
+        return Pair(code, text)
     }
 
     private fun postForm(url: String, formBody: String): String {

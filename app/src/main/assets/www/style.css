@@ -781,6 +781,8 @@ body {
 .batch-err { padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255, 82, 82, .4); background: rgba(255, 82, 82, .07); margin-top: 6px; }
 .batch-err-name { font-size: 13px; font-weight: 700; word-break: break-all; }
 .batch-err-msg { font-size: 12px; color: rgba(255, 255, 255, 0.85); margin-top: 2px; line-height: 1.45; word-break: break-word; }
+/* Catatan batch v2.1: berhasil, tapi ada hal yang perlu diketahui. */
+.batch-note { padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(0, 210, 255, .4); background: rgba(0, 210, 255, .07); margin-top: 6px; }
 
 /* Fallback: WebView lama tanpa backdrop-filter tetap terbaca —
    panel kembali ke latar gelap yang lebih pekat. */
